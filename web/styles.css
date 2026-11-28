@@ -20,6 +20,17 @@
   --tint: #e8effa;
   --danger: #c02520;
   --tab: #fafafa;
+  --warning-icon: #9c6000;
+  --switch-off: #b6b7bd;
+  --switch-off-border: #96979d;
+  --map-line: #919198;
+  --warn: #a65400;
+  --alert: #c02520;
+  --alert-tint: #fbe9e8;
+  --cue-bg: #eef4fd;
+  --indicator: #e9f0fb;
+  --shadow: 0 1px 2px rgb(16 24 40 / 0.05), 0 4px 14px rgb(16 24 40 / 0.04);
+  --primary-shadow: 0 6px 16px rgb(0 108 219 / 0.28);
 }
 * {
   box-sizing: border-box;
@@ -142,7 +153,7 @@ main {
   line-height: 1.4;
 }
 .warning-icon {
-  color: #9c6000;
+  color: var(--warning-icon);
   font-size: 21px;
   line-height: 1;
 }
@@ -203,12 +214,14 @@ main {
   flex-shrink: 0;
   width: 51px;
   height: 31px;
-  background: #b6b7bd;
+  background: var(--switch-off);
   border-radius: 18px;
   position: relative;
   margin: 0;
-  border: 1px solid #96979d;
-  transition: background 0.15s;
+  border: 1px solid var(--switch-off-border);
+  transition:
+    background 0.2s,
+    border-color 0.2s;
 }
 .switch-row input:before {
   content: '';
@@ -220,7 +233,7 @@ main {
   border-radius: 50%;
   background: white;
   box-shadow: 0 1px 3px #0003;
-  transition: transform 0.15s;
+  transition: transform 0.28s cubic-bezier(0.34, 1.4, 0.64, 1);
 }
 .switch-row input:checked {
   background: var(--green);
@@ -412,7 +425,7 @@ main {
 }
 .map-path {
   fill: none;
-  stroke: #919198;
+  stroke: var(--map-line);
   stroke-width: 1.5;
 }
 .map-path.active {
@@ -422,7 +435,7 @@ main {
   stroke-linecap: round;
 }
 .map-node {
-  fill: #919198;
+  fill: var(--map-line);
 }
 .map-node.active {
   fill: var(--primary);
@@ -740,8 +753,588 @@ dialog::backdrop {
     padding-top: 32px;
   }
 }
+/* ---------- Friendlier look and motion ----------
+   Motion explains what changed: screens slide in the direction you navigate, the tab
+   indicator follows your choice, steps slide forward or back, and Nearby pulses faster
+   as surfaces get closer. Everything here stops under Reduce Motion (see below). */
+
+.group {
+  box-shadow: var(--shadow);
+}
+.header-subtitle {
+  color: var(--secondary);
+  margin-top: 4px;
+}
+.button {
+  transition:
+    transform 0.12s ease,
+    box-shadow 0.2s ease,
+    background-color 0.2s ease;
+}
+.button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.button.primary:not(:disabled) {
+  box-shadow: var(--primary-shadow);
+}
+#find-route:not(:disabled) {
+  animation: ready 0.6s ease-out;
+}
+
+/* Routes: one-tap demo route, place icons and swap */
+.quick-start {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px;
+  margin-bottom: 18px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, var(--tint), var(--group));
+  box-shadow: var(--shadow);
+  animation: rise 0.42s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.quick-start-text {
+  flex: 1;
+  min-width: 0;
+}
+.quick-start p {
+  font-size: 15px;
+  color: var(--secondary);
+}
+.quick-start-button {
+  flex-shrink: 0;
+  min-height: 44px;
+  padding: 10px 16px;
+}
+.place-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.place-icon svg {
+  width: 16px;
+  height: 16px;
+}
+.place-icon.start {
+  background: var(--tint);
+}
+.place-icon.start svg {
+  fill: var(--accent);
+}
+.place-icon.destination {
+  background: var(--alert-tint);
+}
+.place-icon.destination svg {
+  fill: var(--alert);
+  stroke: var(--alert);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+.picker-row {
+  transition: background-color 0.15s ease;
+}
+.picker-row:active {
+  background: var(--secondary-surface);
+}
+.swapped .picker-value {
+  animation: swap-in 0.36s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.place-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 8px;
+}
+.swap-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 8px 16px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--tint);
+  color: var(--accent);
+  font-size: 15px;
+  font-weight: 600;
+}
+.swap-button svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 0.4s cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+.swap-button:active:not(:disabled) svg {
+  transform: rotate(180deg);
+}
+
+/* Picker: the check mark pops in */
+.option-row input:checked:after {
+  animation: pop 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* Route overview card */
+.route-hero {
+  background: var(--group);
+  border-radius: 16px;
+  padding: 16px;
+  box-shadow: var(--shadow);
+}
+.route-ends {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 14px;
+  position: relative;
+}
+.route-ends::before {
+  content: '';
+  position: absolute;
+  left: 13px;
+  top: 30px;
+  bottom: 30px;
+  border-left: 2px dotted var(--line);
+}
+.route-ends li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.route-end-label {
+  display: block;
+  font-size: 13px;
+  color: var(--secondary);
+}
+.route-end-name {
+  display: block;
+  font-weight: 600;
+}
+.route-stats {
+  list-style: none;
+  margin: 16px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.route-stats li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--secondary-surface);
+  animation: rise 0.42s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.route-stats li:nth-child(2) {
+  animation-delay: 0.08s;
+}
+.route-stats li:nth-child(3) {
+  animation-delay: 0.16s;
+}
+.stat-value {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.stat-label {
+  font-size: 12px;
+  line-height: 1.3;
+  color: var(--secondary);
+}
+
+/* Guidance: progress, step card, arrival cue and arrival check mark */
+.navigation-bar + .progress {
+  margin: -20px 0 20px;
+}
+.progress {
+  height: 4px;
+  background: var(--secondary-surface);
+}
+#guidance-progress-fill {
+  display: block;
+  height: 100%;
+  width: var(--progress, 0%);
+  background: var(--accent);
+  border-radius: 0 4px 4px 0;
+  transition: width 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+/* Sliding content never makes the page scroll sideways. */
+.plain-content {
+  overflow-x: clip;
+}
+.step-card {
+  animation: step-in 0.36s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+[data-direction='back'] .step-card {
+  animation-name: step-in-back;
+}
+.guidance-cue {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--cue-bg);
+}
+.cue-label {
+  display: block;
+  margin-bottom: 2px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.arrived-badge {
+  margin-bottom: 14px;
+  animation: pop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+.arrived-badge svg {
+  width: 64px;
+  height: 64px;
+  fill: none;
+  stroke: var(--green);
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.arrived-badge circle {
+  stroke-dasharray: 145;
+  animation: draw-ring 0.6s ease-out both;
+}
+.arrived-badge path {
+  stroke-dasharray: 32;
+  animation: draw-check 0.4s 0.45s ease-out both;
+}
+
+/* Tab bar: a pill slides to the selected tab */
+.tab-indicator {
+  position: absolute;
+  top: 6px;
+  left: 12px;
+  height: 52px;
+  width: calc((100% - 24px) / 3);
+  border-radius: 14px;
+  background: var(--indicator);
+  transform: translateX(calc(var(--tab-index, 0) * 100%));
+  transition: transform 0.45s cubic-bezier(0.34, 1.3, 0.5, 1);
+}
+.tab-bar a {
+  position: relative;
+  z-index: 1;
+}
+.tab-bar a[aria-current] svg {
+  animation: tab-pop 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* Screen changes (View Transitions, where the browser supports them) */
+main {
+  view-transition-name: screen;
+}
+.tab-bar {
+  view-transition-name: tab-bar;
+}
+::view-transition-old(screen),
+::view-transition-new(screen) {
+  animation-duration: 0.32s;
+  animation-timing-function: cubic-bezier(0.22, 0.8, 0.2, 1);
+}
+html[data-nav='forward']::view-transition-old(screen) {
+  animation-name: screen-out-left;
+}
+html[data-nav='forward']::view-transition-new(screen) {
+  animation-name: screen-in-right;
+}
+html[data-nav='back']::view-transition-old(screen) {
+  animation-name: screen-out-right;
+}
+html[data-nav='back']::view-transition-new(screen) {
+  animation-name: screen-in-left;
+}
+html[data-nav='fade']::view-transition-old(screen) {
+  animation: fade-out 0.16s ease-in both;
+}
+html[data-nav='fade']::view-transition-new(screen) {
+  animation: fade-in 0.22s ease-out both;
+}
+
+/* Nearby: radar that pulses faster and changes color as surfaces get closer */
+.reading-card {
+  text-align: center;
+  transition:
+    background-color 0.3s ease,
+    box-shadow 0.3s ease;
+}
+.reading-card .distance-display {
+  justify-content: center;
+}
+.radar {
+  --period: 2.4s;
+  position: relative;
+  width: 132px;
+  height: 132px;
+  margin: 4px auto 12px;
+  color: var(--line);
+}
+.radar-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  opacity: 0;
+}
+.radar-dot {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 16px;
+  height: 16px;
+  margin: -8px 0 0 -8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+[data-zone='off'] .radar-ring:first-child {
+  opacity: 0.6;
+  transform: scale(0.6);
+}
+[data-zone='clear'] .radar {
+  color: var(--accent);
+}
+[data-zone='alert'] .radar {
+  --period: 1.5s;
+  color: var(--warn);
+}
+[data-zone='backup'] .radar {
+  --period: 1.2s;
+  color: var(--alert);
+  animation: shake 0.5s ease;
+}
+[data-zone='clear'] .radar-ring,
+[data-zone='alert'] .radar-ring,
+[data-zone='backup'] .radar-ring {
+  animation: radar var(--period) cubic-bezier(0.2, 0.6, 0.3, 1) infinite;
+}
+.radar-ring:nth-child(2) {
+  animation-delay: calc(var(--period) / 3);
+}
+.radar-ring:nth-child(3) {
+  animation-delay: calc(var(--period) * 2 / 3);
+}
+.reading-card[data-zone='alert'] {
+  box-shadow: inset 0 0 0 2px var(--warn);
+}
+.reading-card[data-zone='backup'] {
+  background: var(--alert-tint);
+  box-shadow: inset 0 0 0 2px var(--alert);
+}
+.meter {
+  height: 8px;
+  margin-top: 12px;
+  border-radius: 4px;
+  background: var(--line);
+  overflow: hidden;
+}
+#meter-fill {
+  display: block;
+  height: 100%;
+  width: calc(var(--closeness, 0) * 100%);
+  background: var(--accent);
+  transition:
+    width 0.2s ease,
+    background-color 0.3s ease;
+}
+[data-zone='alert'] #meter-fill {
+  background: var(--warn);
+}
+[data-zone='backup'] #meter-fill {
+  background: var(--alert);
+}
+.backup-badge {
+  display: inline-block;
+  margin-top: 12px;
+  padding: 6px 16px;
+  border-radius: 999px;
+  background: var(--alert);
+  color: var(--background);
+  font-weight: 700;
+  animation: pop 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* Settings: a short "Saved" toast */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(96px + env(safe-area-inset-bottom));
+  z-index: 6;
+  width: max-content;
+  max-width: min(360px, calc(100% - 32px));
+  padding: 10px 16px;
+  border-radius: 16px;
+  background: var(--text);
+  color: var(--background);
+  font-size: 15px;
+  font-weight: 600;
+  text-align: center;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.2);
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, 12px);
+  transition:
+    opacity 0.25s ease,
+    transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.toast.show {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+.toast:empty {
+  display: none;
+}
+
+/* Inside the Anchor Demo page's iPhone frame (index.html?frame=device): leave room for
+   the status bar and home indicator, as iOS safe areas do. */
+html.in-device {
+  background: var(--background);
+}
+html.in-device body {
+  padding-top: 62px;
+}
+html.in-device .app-shell,
+html.in-device main {
+  min-height: calc(100dvh - 62px);
+}
+html.in-device .app-shell {
+  box-shadow: none;
+}
+html.in-device main {
+  padding-bottom: calc(85px + 34px);
+}
+html.in-device .tab-bar {
+  padding-bottom: 34px;
+}
+html.in-device dialog {
+  margin-bottom: 44px;
+}
+html.in-device .toast {
+  bottom: 130px;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+@keyframes ready {
+  40% {
+    transform: scale(1.02);
+  }
+}
+@keyframes swap-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+@keyframes step-in {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+}
+@keyframes step-in-back {
+  from {
+    opacity: 0;
+    transform: translateX(-24px);
+  }
+}
+@keyframes draw-ring {
+  from {
+    stroke-dashoffset: 145;
+  }
+}
+@keyframes draw-check {
+  from {
+    stroke-dashoffset: 32;
+  }
+}
+@keyframes tab-pop {
+  50% {
+    transform: scale(1.18);
+  }
+}
+@keyframes screen-in-right {
+  from {
+    opacity: 0;
+    transform: translateX(40px);
+  }
+}
+@keyframes screen-out-left {
+  to {
+    opacity: 0;
+    transform: translateX(-20px);
+  }
+}
+@keyframes screen-in-left {
+  from {
+    opacity: 0;
+    transform: translateX(-40px);
+  }
+}
+@keyframes screen-out-right {
+  to {
+    opacity: 0;
+    transform: translateX(20px);
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes radar {
+  from {
+    opacity: 0.9;
+    transform: scale(0.25);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1);
+  }
+}
+@keyframes shake {
+  20%,
+  60% {
+    transform: translateX(-4px);
+  }
+  40%,
+  80% {
+    transform: translateX(4px);
+  }
+}
+
+/* Dark mode changes tokens only. The Anchor Demo page's Light/Dark switch adds
+   .force-light or .force-dark to the root; keep both dark lists the same. */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not(.force-light) {
     --canvas: #161618;
     --background: #000;
     --group: #1c1c1e;
@@ -756,26 +1349,60 @@ dialog::backdrop {
     --tint: #172b44;
     --danger: #ff7970;
     --tab: #18181a;
+    --warning-icon: #ffb64d;
+    --switch-off: #5b5b63;
+    --switch-off-border: #72727b;
+    --map-line: #8e8e93;
+    --warn: #ffb64d;
+    --alert: #ff7970;
+    --alert-tint: #3a1b1a;
+    --cue-bg: #14243a;
+    --indicator: #1d3150;
+    --shadow: 0 0 0 1px rgb(255 255 255 / 0.04);
+    --primary-shadow: 0 6px 16px rgb(0 0 0 / 0.5);
   }
-  .warning-icon {
-    color: #ffb64d;
-  }
-  .switch-row input {
-    background: #5b5b63;
-    border-color: #72727b;
-  }
-  .map-path {
-    stroke: #8e8e93;
-  }
-  .map-node {
-    fill: #8e8e93;
-  }
+}
+:root.force-dark {
+  color-scheme: dark;
+  --canvas: #161618;
+  --background: #000;
+  --group: #1c1c1e;
+  --surface: #000;
+  --secondary-surface: #1c1c1e;
+  --text: #f5f5f7;
+  --secondary: #aaaab2;
+  --line: #38383a;
+  --accent: #64afff;
+  --primary: #005fc7;
+  --green: #248a3d;
+  --tint: #172b44;
+  --danger: #ff7970;
+  --tab: #18181a;
+  --warning-icon: #ffb64d;
+  --switch-off: #5b5b63;
+  --switch-off-border: #72727b;
+  --map-line: #8e8e93;
+  --warn: #ffb64d;
+  --alert: #ff7970;
+  --alert-tint: #3a1b1a;
+  --cue-bg: #14243a;
+  --indicator: #1d3150;
+  --shadow: 0 0 0 1px rgb(255 255 255 / 0.04);
+  --primary-shadow: 0 6px 16px rgb(0 0 0 / 0.5);
+}
+:root.force-light {
+  color-scheme: light;
 }
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;
     animation: none !important;
     scroll-behavior: auto !important;
+  }
+  ::view-transition-old(*),
+  ::view-transition-new(*),
+  ::view-transition-group(*) {
+    animation: none !important;
   }
 }
 @media (forced-colors: active) {
@@ -796,5 +1423,8 @@ dialog::backdrop {
   }
   .tab-bar a[aria-current] {
     text-decoration: underline;
+  }
+  .tab-indicator {
+    display: none;
   }
 }

@@ -5,6 +5,8 @@ import { loadSettings, saveSettings } from './core/settings.js';
 import {
   ProximityPolicy,
   proximityWarning,
+  depthTenths,
+  BACK_UP_DISTANCE,
   DEPTH_UNAVAILABLE,
   DEPTH_RESTORED,
 } from './core/proximity.js';
@@ -32,7 +34,23 @@ const state = {
   introPending: false,
   simulation: null,
   policy: null,
+  move: 0,
+  shown: false,
 };
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+// The one-tap demo route on the Routes screen, shown only if the map has both places.
+const DEMO_ROUTE = { startID: 'plaza', destinationID: 'room-201' };
+// How deep each screen sits in its navigation stack, for push and pop transitions.
+const DEPTH = {
+  routes: 0,
+  nearby: 0,
+  settings: 0,
+  'pick-start': 1,
+  'pick-destination': 1,
+  route: 1,
+  guidance: 2,
+};
+const TABS = ['routes', 'nearby', 'settings'];
 const speechSupported = 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window;
 const vibrationSupported = typeof navigator.vibrate === 'function';
 const dialog = $('#end-route-dialog');
@@ -126,6 +144,16 @@ function canSearch() {
   return Boolean(state.startID && state.destinationID && state.startID !== state.destinationID);
 }
 
+function landmark(id) {
+  return state.map.landmarks.find((item) => item.id === id);
+}
+/** Swapping only makes sense if each place is allowed in its new role. */
+function canSwap() {
+  const start = landmark(state.startID);
+  const destination = landmark(state.destinationID);
+  return Boolean(start && destination && start.isDestination && destination.canStartHere);
+}
+
 function updateSelections() {
   for (const [key, title] of [
     ['start', 'Starting point'],
@@ -138,6 +166,7 @@ function updateSelections() {
     $(`#${key}-picker`).setAttribute('aria-label', `${title}, ${name}`);
   }
   $('#find-route').disabled = !canSearch();
+  $('#swap-places').disabled = !canSwap();
   $('#search-hint').textContent =
     !state.startID || !state.destinationID
       ? 'Choose a starting point and destination first.'
@@ -175,7 +204,16 @@ function renderRoute() {
 }
 
 function renderGuidance(announce = true) {
+  const progress = $('#guidance-progress');
   $('#guidance-heading').textContent = `Step ${state.step + 1} of ${state.steps.length}`;
+  progress.setAttribute('aria-valuemax', String(state.steps.length));
+  progress.setAttribute('aria-valuenow', String(state.step + 1));
+  progress.setAttribute('aria-valuetext', `Step ${state.step + 1} of ${state.steps.length}`);
+  $('#guidance-progress-fill').style.setProperty(
+    '--progress',
+    `${((state.step + 1) / state.steps.length) * 100}%`,
+  );
+  $('#guidance-content').dataset.direction = state.move < 0 ? 'back' : 'forward';
   $('#guidance-content').innerHTML = guidanceContent(
     state.steps,
     state.step,
@@ -218,6 +256,31 @@ function showScreen(focus = true, focusID) {
     screen = 'routes';
     history.replaceState(null, '', '#routes');
   }
+  const previous = state.screen;
+  const apply = () => applyScreen(screen, focus, focusID);
+  // Guidance speaks as soon as it opens, and browsers only allow audio started directly
+  // from a tap, so entering it isn't deferred to a transition (its step card animates).
+  const animate =
+    state.shown &&
+    previous !== screen &&
+    screen !== 'guidance' &&
+    document.startViewTransition &&
+    !reducedMotion.matches;
+  state.shown = true;
+  if (!animate) {
+    apply();
+    return;
+  }
+  const from = DEPTH[previous] ?? 0;
+  const to = DEPTH[screen] ?? 0;
+  document.documentElement.dataset.nav = to > from ? 'forward' : to < from ? 'back' : 'fade';
+  // A transition skipped by a newer one rejects its promises; the screen still changes.
+  const transition = document.startViewTransition(apply);
+  transition.ready.catch(() => {});
+  transition.finished.catch(() => {});
+}
+
+function applyScreen(screen, focus, focusID) {
   stopSpeech();
   if (screen !== 'nearby') stopSimulation('Simulation stopped when you left Nearby.');
   if (screen !== 'guidance' && state.steps) state.steps = null;
@@ -230,6 +293,7 @@ function showScreen(focus = true, focusID) {
   $('.app-shell').classList.toggle('guidance-mode', screen === 'guidance');
   $('.app-shell').classList.toggle('plain-mode', screen === 'guidance' || screen === 'nearby');
   const tab = ['settings', 'nearby'].includes(screen) ? screen : 'routes';
+  $('#tab-bar').style.setProperty('--tab-index', String(TABS.indexOf(tab)));
   all('[data-tab]').forEach((link) => {
     if (link.dataset.tab === tab) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
@@ -266,12 +330,23 @@ function syncSettings() {
     : 'Alerts are off. Turn on audio or haptic alerts in Settings.';
 }
 
+let toastTimer;
+function showToast(message) {
+  const toast = $('#settings-status');
+  toast.textContent = message;
+  toast.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toast.classList.remove('show'), 2400);
+}
+
 function changeSetting(key, value) {
   settings[key] = value;
   syncSettings();
-  $('#settings-status').textContent = saveSettings(storage, settings)
-    ? 'Preferences saved in this browser.'
-    : 'Storage is unavailable. Your preferences will last for this session only.';
+  showToast(
+    saveSettings(storage, settings)
+      ? 'Saved in this browser.'
+      : 'Storage is unavailable. Your preferences will last for this session only.',
+  );
   if (key === 'spokenDirections' || key === 'nearbyAudioAlerts' || key === 'speechVoice')
     stopSpeech();
   if (key === 'nearbyAlertDistance') state.policy = new ProximityPolicy(value);
@@ -284,13 +359,28 @@ function updateDistance() {
   $('#distance-value').textContent = `${distance.toFixed(2)} m`;
   $('#distance-reading').textContent = hasReading ? distance.toFixed(2) : '—';
   $('#distance-unit').textContent = hasReading ? 'm' : '';
+  const zone = !hasReading
+    ? 'off'
+    : depthTenths(distance) <= BACK_UP_DISTANCE
+      ? 'backup'
+      : distance <= settings.nearbyAlertDistance
+        ? 'alert'
+        : 'clear';
+  $('#reading-card').dataset.zone = zone;
+  $('#backup-badge').hidden = zone !== 'backup';
+  $('#meter-fill').style.setProperty(
+    '--closeness',
+    hasReading ? String(Math.max(0, Math.min(1, 1 - distance / 5))) : '0',
+  );
   $('#sensor-state').textContent = !state.simulation
     ? 'Simulation stopped'
     : unreliable
       ? 'No reliable simulated reading'
-      : distance <= settings.nearbyAlertDistance
-        ? 'Inside the alert distance (simulated)'
-        : 'Outside the alert distance (simulated)';
+      : zone === 'backup'
+        ? 'Too close: back up (simulated)'
+        : zone === 'alert'
+          ? 'Inside the alert distance (simulated)'
+          : 'Outside the alert distance (simulated)';
 }
 
 function simulationTick() {
@@ -330,6 +420,23 @@ $('#route-form').addEventListener('submit', (event) => {
   event.preventDefault();
   if (canSearch()) goTo('route');
 });
+$('#demo-route').addEventListener('click', () => {
+  state.startID = DEMO_ROUTE.startID;
+  state.destinationID = DEMO_ROUTE.destinationID;
+  state.route = null;
+  state.steps = null;
+  goTo('route');
+});
+$('#swap-places').addEventListener('click', () => {
+  if (!canSwap()) return;
+  [state.startID, state.destinationID] = [state.destinationID, state.startID];
+  state.route = null;
+  updateSelections();
+  const group = $('#start-picker').parentElement;
+  group.classList.remove('swapped');
+  void group.offsetWidth; // restart the animation
+  group.classList.add('swapped');
+});
 for (const kind of ['start', 'destination'])
   $(`#${kind}-picker`).addEventListener('click', () => goTo(`pick-${kind}`));
 all('[data-go]').forEach((button) =>
@@ -365,6 +472,7 @@ $('#result').addEventListener('click', (event) => {
   if (event.target.closest('button')?.id !== 'start-guidance' || !state.route?.ok) return;
   state.steps = guidanceSteps(state.route);
   state.step = 0;
+  state.move = 0;
   state.speechPaused = false;
   state.introPending = true;
   goTo('guidance');
@@ -373,7 +481,8 @@ $('#guidance-content').addEventListener('click', (event) => {
   const id = event.target.closest('button')?.id;
   if (id === 'confirm-step' || id === 'previous-step') {
     stopSpeech();
-    state.step = moveStep(state.step, id === 'confirm-step' ? 1 : -1, state.steps);
+    state.move = id === 'confirm-step' ? 1 : -1;
+    state.step = moveStep(state.step, state.move, state.steps);
     renderGuidance();
   } else if (id === 'repeat-step') speakStep();
   else if (id === 'pause-speech') {
@@ -444,6 +553,11 @@ async function loadMap() {
     $('#disclaimer').textContent = map.disclaimer;
     $('#map-disclaimer').textContent = map.disclaimer;
     $('#map-name').textContent = map.name;
+    const demoStart = map.landmarks.find((item) => item.id === DEMO_ROUTE.startID);
+    const demoDestination = map.landmarks.find((item) => item.id === DEMO_ROUTE.destinationID);
+    $('#quick-start').hidden = !(demoStart?.canStartHere && demoDestination?.isDestination);
+    if (demoStart && demoDestination)
+      $('#quick-start-route').textContent = `${demoStart.name} to ${demoDestination.name}`;
     $('#app').hidden = false;
     syncSettings();
     updateSelections();

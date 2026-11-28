@@ -163,7 +163,11 @@ test('Nearby shows unsupported hardware first and explicitly opts into simulatio
   await page.getByRole('switch', { name: 'Simulate lost readings' }).check();
   await expect(page.locator('#nearby-event')).toContainText('Depth readings unavailable');
   await page.getByRole('switch', { name: 'Simulate lost readings' }).uncheck();
+  await expect(page.locator('#sensor-state')).toContainText('Too close: back up');
+  await expect(page.locator('#backup-badge')).toBeVisible();
+  await page.locator('#distance').fill('1');
   await expect(page.locator('#sensor-state')).toContainText('Inside the alert distance');
+  await expect(page.locator('#backup-badge')).toBeHidden();
   await page.getByText('Try simulated readings', { exact: true }).click();
   await page.getByText('Try simulated readings', { exact: true }).click();
   await expect(page.getByRole('button', { name: 'Start simulation' })).toBeVisible();
@@ -233,16 +237,40 @@ test('the Anchor voice plays recorded clips, route intro first', async ({ page }
   await expect.poll(() => page.evaluate(() => window.played.length)).toBe(3);
 });
 
+// Waits for one-off animations (screen changes, cards fading in) to finish, so checks
+// measure the settled screen. Endless ones, like the Nearby radar, are skipped.
+async function settled(page) {
+  await page.evaluate(async () => {
+    const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+    for (let round = 0; round < 6; round++) {
+      // A screen change starts on a later frame, so look again after it has begun.
+      await frame();
+      await frame();
+      const running = document
+        .getAnimations()
+        .filter(
+          (animation) =>
+            animation.effect?.getTiming().iterations !== Infinity &&
+            animation.playState !== 'finished',
+        );
+      if (!running.length) return;
+      await Promise.all(running.map((animation) => animation.finished.catch(() => {})));
+    }
+  });
+}
+
 test('keyboard skip link and 320px reflow work in all screens', async ({ page }) => {
   await page.keyboard.press('Tab');
   await expect(page.getByRole('link', { name: 'Skip to main content' })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.locator('#main')).toBeFocused();
   await page.setViewportSize({ width: 320, height: 800 });
-  const fits = async () =>
+  const fits = async () => {
+    await settled(page);
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
     ).toBe(true);
+  };
   for (const tab of ['routes', 'nearby', 'settings']) {
     await page.goto(`/#${tab}`);
     await expect(page.locator(`#${tab}-view`)).toBeVisible();
@@ -260,6 +288,7 @@ test('keyboard skip link and 320px reflow work in all screens', async ({ page })
 
 test('light and dark screens pass automated WCAG accessibility checks', async ({ page }) => {
   async function check() {
+    await settled(page);
     const report = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag21aa'])
       .analyze();
