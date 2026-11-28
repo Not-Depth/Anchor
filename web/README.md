@@ -23,6 +23,17 @@ If the team's goal is for everyone to work on **the same Swift app**, Windows te
 
 The web interface follows the source screens in `UBAccessNavigator/Features/`: a narrow single-column layout, system fonts, grouped forms, large navigation titles, blue buttons, switches, bottom tabs, and light/dark colors.
 
+The web version also adds a few touches the iPhone app doesn't have yet:
+
+- **Easier start:** a one-tap "Try the demo route" card, start and destination icons, and a Swap button.
+- **Route overview card:** From and To, plus the number of landmarks, the recorded length and the floors.
+- **Guidance:** a progress bar, steps that slide forward or back, a highlighted arrival cue, and an animated check mark on arrival.
+- **Navigation:** a sliding indicator on the tab bar, and screens that slide in the direction you navigate (View Transitions, where the browser supports them).
+- **Nearby simulation:** a radar that pulses faster and changes color as the simulated surface gets closer, a closeness meter, and a "Back up" badge within 0.5 m.
+- **Settings:** a short "Saved" message.
+
+All motion is plain CSS and JavaScript, with no libraries, and it stops when the device's Reduce Motion setting is on. Entering guidance doesn't use a screen transition, because browsers only allow audio started directly from a tap and guidance speaks right away. Dark mode only changes color tokens, and the Anchor Demo page's Light/Dark switch adds `.force-light` or `.force-dark` to the page root.
+
 | Native screen           | Browser counterpart                                                                                                                                |
 | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `RoutesView.swift`      | Empty initial selections, floor-grouped place picker screens, and a disabled Find route button until two different places are chosen.              |
