@@ -39,3 +39,21 @@ export class ProximityPolicy {
     return null;
   }
 }
+
+// Spoken nearby messages. They match the iPhone app word for word, so the recorded
+// Anchor voice has a clip for each one.
+export const BACK_UP_DISTANCE = 0.5;
+export const DEPTH_UNAVAILABLE = 'Depth readings unavailable. Alerts paused.';
+export const DEPTH_RESTORED = 'Depth readings restored.';
+
+/** A distance rounded to the tenth of a meter it is shown and spoken as. */
+export function depthTenths(meters) {
+  return Math.round(meters * 10) / 10;
+}
+
+/** "Warning, object 0.8 meters away." Within 0.5 m it adds "Back up." */
+export function proximityWarning(meters) {
+  const tenths = depthTenths(meters);
+  const warning = `Warning, object ${tenths.toFixed(1)} meters away.`;
+  return tenths <= BACK_UP_DISTANCE ? `${warning} Back up.` : warning;
+}

@@ -127,6 +127,7 @@ test('voice testing, repeat and pause controls work without speaking during auto
   });
   await page.reload();
   await page.getByRole('link', { name: 'Settings', exact: true }).click();
+  await page.locator('#voice-select').selectOption('browser');
   await page.getByRole('button', { name: 'Test voice', exact: true }).click();
   expect(await page.evaluate(() => window.testSpeech)).toEqual([
     'This is how route directions will sound.',
@@ -156,9 +157,11 @@ test('Nearby shows unsupported hardware first and explicitly opts into simulatio
   await expect(page.getByText('Simulation only.', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Start simulation' }).click();
   await page.locator('#distance').fill('0.5');
-  await expect(page.locator('#nearby-event')).toContainText('Simulated surface within 0.50 meters');
+  await expect(page.locator('#nearby-event')).toContainText(
+    'Warning, object 0.5 meters away. Back up.',
+  );
   await page.getByRole('switch', { name: 'Simulate lost readings' }).check();
-  await expect(page.locator('#nearby-event')).toContainText('Simulated depth readings unavailable');
+  await expect(page.locator('#nearby-event')).toContainText('Depth readings unavailable');
   await page.getByRole('switch', { name: 'Simulate lost readings' }).uncheck();
   await expect(page.locator('#sensor-state')).toContainText('Inside the alert distance');
   await page.getByText('Try simulated readings', { exact: true }).click();
@@ -198,9 +201,36 @@ test('denied storage and unavailable speech do not prevent routing', async ({ pa
   await findRoute(page);
   await expect(page.locator('#result')).toContainText('35 m (simulated)');
   await page.getByRole('link', { name: 'Settings', exact: true }).click();
-  await page.locator('#alert-distance').selectOption('1.5');
+  await page.locator('#alert-distance').selectOption('2');
   await expect(page.locator('#settings-status')).toContainText('Storage is unavailable');
-  await expect(page.getByRole('button', { name: 'Test voice', exact: true })).toBeDisabled();
+  // The recorded Anchor voice still works without browser speech.
+  await expect(page.getByRole('button', { name: 'Test voice', exact: true })).toBeEnabled();
+});
+
+test('the Anchor voice plays recorded clips, route intro first', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.played = [];
+    HTMLMediaElement.prototype.play = function () {
+      window.played.push(new URL(this.src).pathname);
+      setTimeout(() => this.dispatchEvent(new Event('ended')), 0);
+      return Promise.resolve();
+    };
+  });
+  await page.reload();
+  await page.getByRole('link', { name: 'Settings', exact: true }).click();
+  await expect(page.locator('#voice-credit')).toContainText('by ElevenLabs');
+  await page.getByRole('button', { name: 'Test voice', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.played.length)).toBe(1);
+  expect(await page.evaluate(() => window.played[0])).toMatch(
+    /\/voice\/anchor-voice-[0-9a-f]{16}\.mp3$/,
+  );
+  await page.getByRole('switch', { name: 'Speak directions', exact: true }).check();
+  await page.getByRole('link', { name: 'Routes', exact: true }).click();
+  await locations(page);
+  await findRoute(page);
+  await page.getByRole('button', { name: 'Start guidance', exact: true }).click();
+  // Route intro, then the first step: two clips in a row.
+  await expect.poll(() => page.evaluate(() => window.played.length)).toBe(3);
 });
 
 test('keyboard skip link and 320px reflow work in all screens', async ({ page }) => {

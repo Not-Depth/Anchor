@@ -17,6 +17,19 @@ struct ProximityAlertPolicy {
         case readingsRestored
     }
 
+    /// Alert distances offered in Settings, in meters.
+    static let alertDistanceOptions: [Double] = [0.5, 0.75, 1.0, 1.5, 2.0]
+    /// Default alert distance. Generous, so the first warning comes early enough to stop.
+    static let defaultAlertDistance = 1.5
+    /// At or under this distance the warning also says "Back up."
+    static let backUpDistance = 0.5
+
+    /// Whether a reading is close enough to tell the person to back up, judged on the
+    /// rounded value that is spoken, so the words always match the number.
+    static func needsBackUp(_ distance: Double) -> Bool {
+        DistanceText.depthTenths(distance) <= backUpDistance
+    }
+
     var alertDistance: Double
     var hysteresis: Double = 0.25
     var repeatInterval: TimeInterval = 3.0

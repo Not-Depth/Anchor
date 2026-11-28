@@ -7,6 +7,10 @@ export const webRoot = fileURLToPath(new URL('../', import.meta.url));
 export const mapPath = fileURLToPath(
   new URL('../../UBAccessNavigator/Resources/demo_map.json', import.meta.url),
 );
+// The recorded Anchor voice, shared with the iPhone app (see Tools/VoiceClips).
+export const voicePath = fileURLToPath(
+  new URL('../../UBAccessNavigator/Resources/Voice/', import.meta.url),
+);
 export async function build() {
   const source = await readFile(mapPath, 'utf8');
   const errors = validateMap(JSON.parse(source));
@@ -18,6 +22,12 @@ export async function build() {
   }
   // The native project's map is the source of truth, not a separately edited web copy.
   await writeFile(resolve(output, 'data/demo_map.json'), source);
+  try {
+    await cp(voicePath, resolve(output, 'voice'), { recursive: true });
+  } catch (error) {
+    // A build without recorded clips still works, with browser speech.
+    if (error.code !== 'ENOENT') throw error;
+  }
   return output;
 }
 

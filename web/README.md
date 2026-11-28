@@ -68,16 +68,16 @@ Then open http://127.0.0.1:5174. The server binds only to your own laptop. Doubl
 
 ## What you can test
 
-| Feature              | Web behavior                                                                                        |
-| -------------------- | --------------------------------------------------------------------------------------------------- |
-| Routes               | Dijkstra routing, one-way connections, authored forward/reverse directions                          |
-| Closed connections   | Never used; if every route needs one, the app names it instead of offering a route                  |
-| Unknown availability | Allowed with an explicit "Before you go" warning                                                    |
-| Guidance             | Confirm the starting point and each landmark; go back, repeat speech, or end guidance               |
-| Map                  | Decorative floor schematic; every connection and floor change is described in route text            |
-| Settings             | Independent preferences stored in this browser, with a session-only fallback if storage is denied   |
-| Spoken directions    | Optional browser speech; off by default to avoid speaking over screen readers                       |
-| Nearby               | Slider-controlled readings, lost-reading simulation, threshold/hysteresis, optional audio/vibration |
+| Feature              | Web behavior                                                                                      |
+| -------------------- | ------------------------------------------------------------------------------------------------- |
+| Routes               | Dijkstra routing, one-way connections, authored forward/reverse directions                        |
+| Closed connections   | Never used; if every route needs one, the app names it instead of offering a route                |
+| Unknown availability | Allowed with an explicit "Before you go" warning                                                  |
+| Guidance             | Confirm the starting point and each landmark; go back, repeat speech, or end guidance             |
+| Map                  | Decorative floor schematic; every connection and floor change is described in route text          |
+| Settings             | Independent preferences stored in this browser, with a session-only fallback if storage is denied |
+| Spoken directions    | The recorded Anchor voice (the iPhone app's clips) or browser speech; off by default              |
+| Nearby               | Slider-controlled readings, "Warning" / "Back up" alerts, lost-reading simulation, hysteresis     |
 
 The app never requests a camera or location permission. Browser vibration is usually unavailable on laptops; the UI reports support. Browser speech depends on the operating system and installed voices; some voices may use an online service. All essential instructions remain visible as text.
 

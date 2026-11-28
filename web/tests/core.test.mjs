@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { validateMap } from '../src/core/map.js';
 import { planRoute } from '../src/core/routing.js';
-import { guidanceSteps, moveStep } from '../src/core/guidance.js';
+import { guidanceSteps, moveStep, routeIntro, spokenStep } from '../src/core/guidance.js';
 import { defaults, loadSettings, saveSettings, SETTINGS_KEY } from '../src/core/settings.js';
-import { ProximityPolicy } from '../src/core/proximity.js';
+import { ProximityPolicy, proximityWarning, depthTenths } from '../src/core/proximity.js';
 
 const mapSource = await readFile(
   new URL('../../UBAccessNavigator/Resources/demo_map.json', import.meta.url),
@@ -287,4 +287,46 @@ test('every selectable route obeys constraints, including with the stairwell clo
         }
         assert.equal(previous, end.id);
       }
+});
+
+test('nearby warnings match the iPhone wording and say Back up within 0.5 m', () => {
+  assert.equal(proximityWarning(1.2), 'Warning, object 1.2 meters away.');
+  assert.equal(proximityWarning(0.56), 'Warning, object 0.6 meters away.');
+  assert.equal(proximityWarning(0.54), 'Warning, object 0.5 meters away. Back up.');
+  assert.equal(proximityWarning(0.3), 'Warning, object 0.3 meters away. Back up.');
+  for (let millimeters = 100; millimeters <= 2250; millimeters += 1) {
+    const phrase = proximityWarning(millimeters / 1000);
+    const spoken = Number(phrase.split(' ')[2]);
+    assert.equal(phrase.endsWith('Back up.'), spoken <= 0.5, phrase);
+    assert.equal(spoken, depthTenths(millimeters / 1000));
+  }
+});
+
+test('the recorded voice has a clip for every phrase the web app speaks', async () => {
+  const manifest = JSON.parse(
+    await readFile(
+      new URL('../../UBAccessNavigator/Resources/Voice/voice_manifest.json', import.meta.url),
+    ),
+  );
+  const map = JSON.parse(
+    await readFile(new URL('../../UBAccessNavigator/Resources/demo_map.json', import.meta.url)),
+  );
+  const missing = new Set();
+  const need = (phrase) => manifest.clips[phrase] || missing.add(phrase);
+  need('This is how route directions will sound.');
+  need('Depth readings unavailable. Alerts paused.');
+  need('Depth readings restored.');
+  for (let millimeters = 100; millimeters <= 2250; millimeters += 1)
+    need(proximityWarning(millimeters / 1000));
+  const starts = map.landmarks.filter((landmark) => landmark.canStartHere);
+  const destinations = map.landmarks.filter((landmark) => landmark.isDestination);
+  for (const start of starts)
+    for (const destination of destinations) {
+      if (start.id === destination.id) continue;
+      const route = planRoute(map, start.id, destination.id);
+      if (!route.ok) continue;
+      need(routeIntro(map, route));
+      for (const step of guidanceSteps(route)) need(spokenStep(step));
+    }
+  assert.deepEqual([...missing], []);
 });

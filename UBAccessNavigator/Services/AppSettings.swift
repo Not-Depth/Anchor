@@ -13,15 +13,38 @@ final class AppSettings {
         static let nearbyAudioAlerts = "settings.nearbyAudioAlerts"
         static let nearbyHapticAlerts = "settings.nearbyHapticAlerts"
         static let nearbyAlertDistance = "settings.nearbyAlertDistance"
+        static let speechVoice = "settings.speechVoice"
+        static let floorDetection = "settings.floorDetection"
+        static let hasSeenFloorIntro = "settings.hasSeenFloorIntro"
+    }
+
+    /// Which voice speaks directions and alerts when VoiceOver is off.
+    enum SpeechVoice: String, CaseIterable, Identifiable {
+        /// The recorded Anchor voice bundled with the app.
+        case anchor
+        /// The iPhone's own voice, following the person's Spoken Content settings.
+        case system
+
+        var id: String { rawValue }
+
+        var displayName: String {
+            switch self {
+            case .anchor: "Anchor voice"
+            case .system: "iPhone voice"
+            }
+        }
     }
 
     /// Distances offered for nearby alerts, in meters.
-    static let alertDistanceOptions: [Double] = [0.5, 0.75, 1.0, 1.5, 2.0]
+    static let alertDistanceOptions = ProximityAlertPolicy.alertDistanceOptions
 
     private let defaults: UserDefaults
 
     var spokenDirections: Bool {
         didSet { defaults.set(spokenDirections, forKey: Key.spokenDirections) }
+    }
+    var speechVoice: SpeechVoice {
+        didSet { defaults.set(speechVoice.rawValue, forKey: Key.speechVoice) }
     }
     var nearbyAudioAlerts: Bool {
         didSet { defaults.set(nearbyAudioAlerts, forKey: Key.nearbyAudioAlerts) }
@@ -33,6 +56,15 @@ final class AppSettings {
         didSet { defaults.set(nearbyAlertDistance, forKey: Key.nearbyAlertDistance) }
     }
 
+    /// Check floor changes on stairs and elevator steps with the barometer.
+    var floorDetection: Bool {
+        didSet { defaults.set(floorDetection, forKey: Key.floorDetection) }
+    }
+    /// Whether the first-launch screen about floor detection has been shown.
+    var hasSeenFloorIntro: Bool {
+        didSet { defaults.set(hasSeenFloorIntro, forKey: Key.hasSeenFloorIntro) }
+    }
+
     var anyNearbyAlertsEnabled: Bool { nearbyAudioAlerts || nearbyHapticAlerts }
 
     init(defaults: UserDefaults = .standard) {
@@ -42,11 +74,17 @@ final class AppSettings {
             Key.spokenDirections: true,
             Key.nearbyAudioAlerts: false,
             Key.nearbyHapticAlerts: false,
-            Key.nearbyAlertDistance: 1.0,
+            Key.nearbyAlertDistance: ProximityAlertPolicy.defaultAlertDistance,
+            Key.speechVoice: SpeechVoice.anchor.rawValue,
+            Key.floorDetection: true,
+            Key.hasSeenFloorIntro: false,
         ])
         spokenDirections = defaults.bool(forKey: Key.spokenDirections)
+        speechVoice = defaults.string(forKey: Key.speechVoice).flatMap(SpeechVoice.init(rawValue:)) ?? .anchor
         nearbyAudioAlerts = defaults.bool(forKey: Key.nearbyAudioAlerts)
         nearbyHapticAlerts = defaults.bool(forKey: Key.nearbyHapticAlerts)
         nearbyAlertDistance = defaults.double(forKey: Key.nearbyAlertDistance)
+        floorDetection = defaults.bool(forKey: Key.floorDetection)
+        hasSeenFloorIntro = defaults.bool(forKey: Key.hasSeenFloorIntro)
     }
 }
