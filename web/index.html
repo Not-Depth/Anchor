@@ -166,10 +166,16 @@
                   <label class="switch-row"
                     ><span>Speak directions</span
                     ><input type="checkbox" role="switch" data-setting="spokenDirections" /></label
+                  ><label class="select-row" for="voice-select"
+                    ><span>Voice</span
+                    ><select id="voice-select" data-setting="speechVoice">
+                      <option value="anchor">Anchor voice</option>
+                      <option value="browser">Browser voice</option>
+                    </select></label
                   ><button id="test-voice" class="action-row">Test voice</button>
                 </div>
                 <p class="section-footer">
-                  Browser speech is optional. Leave it off if you prefer your screen reader;
+                  Spoken directions are optional. Leave them off if you prefer your screen reader;
                   browsers cannot detect VoiceOver or other screen readers.
                 </p>
                 <p id="speech-support" class="section-footer"></p>
@@ -227,6 +233,7 @@
                     Anchor helps blind and low-vision students get around campus with spoken,
                     landmark-by-landmark directions.
                   </p>
+                  <p id="voice-credit" class="secondary" hidden></p>
                 </div>
               </section>
               <p id="settings-status" class="section-footer" role="status"></p>

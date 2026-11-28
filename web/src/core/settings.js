@@ -1,10 +1,13 @@
 export const SETTINGS_KEY = 'anchor.web.settings.v1';
 export const distanceOptions = [0.5, 0.75, 1, 1.5, 2];
+// 'anchor' plays the recorded Anchor voice; 'browser' uses the browser's own speech.
+export const voiceOptions = ['anchor', 'browser'];
 export const defaults = Object.freeze({
   spokenDirections: false,
+  speechVoice: 'anchor',
   nearbyAudioAlerts: false,
   nearbyHapticAlerts: false,
-  nearbyAlertDistance: 1,
+  nearbyAlertDistance: 1.5,
 });
 
 export function loadSettings(storage) {
@@ -15,6 +18,7 @@ export function loadSettings(storage) {
       if (typeof defaults[key] === 'boolean' && typeof saved?.[key] === 'boolean')
         settings[key] = saved[key];
     }
+    if (voiceOptions.includes(saved?.speechVoice)) settings.speechVoice = saved.speechVoice;
     if (distanceOptions.includes(saved?.nearbyAlertDistance))
       settings.nearbyAlertDistance = saved.nearbyAlertDistance;
     return settings;

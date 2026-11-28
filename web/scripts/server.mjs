@@ -2,7 +2,7 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { extname, resolve, relative, isAbsolute, sep } from 'node:path';
-import { webRoot, mapPath } from './build.mjs';
+import { webRoot, mapPath, voicePath } from './build.mjs';
 
 const contentTypes = {
   '.html': 'text/html; charset=utf-8',
@@ -10,7 +10,9 @@ const contentTypes = {
   '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
   '.svg': 'image/svg+xml',
+  '.mp3': 'audio/mpeg',
 };
+const voiceFile = /^\/voice\/(voice_manifest\.json|anchor-voice-[0-9a-f]{16}\.mp3)$/;
 export function createAppServer({ root = webRoot, built = false } = {}) {
   return createServer(async (request, response) => {
     if (!['GET', 'HEAD'].includes(request.method)) {
@@ -25,19 +27,27 @@ export function createAppServer({ root = webRoot, built = false } = {}) {
         ['/', '/index.html', '/styles.css', '/favicon.svg', '/data/demo_map.json'].includes(
           urlPath,
         ) ||
-        (urlPath.startsWith('/src/') && urlPath.endsWith('.js'));
+        (urlPath.startsWith('/src/') && urlPath.endsWith('.js')) ||
+        voiceFile.test(urlPath);
       if (!allowed || urlPath.includes('\\') || urlPath.includes('\0')) {
         response.writeHead(404);
         response.end('Not found');
         return;
       }
+      const sharedVoice = !built && voiceFile.test(urlPath);
       const file =
         !built && urlPath === '/data/demo_map.json'
           ? mapPath
-          : resolve(root, urlPath === '/' ? 'index.html' : `.${urlPath}`);
+          : sharedVoice
+            ? resolve(voicePath, urlPath.slice('/voice/'.length))
+            : resolve(root, urlPath === '/' ? 'index.html' : `.${urlPath}`);
       const rel = relative(root, file);
       const sharedMap = !built && file === mapPath;
-      if (!sharedMap && (rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel))) {
+      if (
+        !sharedMap &&
+        !sharedVoice &&
+        (rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel))
+      ) {
         response.writeHead(404);
         response.end('Not found');
         return;

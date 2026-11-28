@@ -1,8 +1,13 @@
 import { validateMap } from './core/map.js';
 import { planRoute } from './core/routing.js';
-import { guidanceSteps, moveStep } from './core/guidance.js';
+import { guidanceSteps, moveStep, routeIntro, spokenStep } from './core/guidance.js';
 import { loadSettings, saveSettings } from './core/settings.js';
-import { ProximityPolicy } from './core/proximity.js';
+import {
+  ProximityPolicy,
+  proximityWarning,
+  DEPTH_UNAVAILABLE,
+  DEPTH_RESTORED,
+} from './core/proximity.js';
 import { escapeHTML as html, renderMap } from './ui.js';
 import { routeSummary, guidanceContent } from './views.js';
 
@@ -24,6 +29,7 @@ const state = {
   step: 0,
   screen: 'routes',
   speechPaused: false,
+  introPending: false,
   simulation: null,
   policy: null,
 };
@@ -31,19 +37,90 @@ const speechSupported = 'speechSynthesis' in window && 'SpeechSynthesisUtterance
 const vibrationSupported = typeof navigator.vibrate === 'function';
 const dialog = $('#end-route-dialog');
 
+// The recorded Anchor voice: the same ElevenLabs clips the iPhone app bundles, one per
+// phrase, listed in voice/voice_manifest.json. Missing clips fall back to browser speech.
+const voice = { clips: null, name: '', audio: null, queue: [] };
+
+function speechAvailable() {
+  return speechSupported || Boolean(voice.clips);
+}
 function stopSpeech() {
   if (speechSupported) window.speechSynthesis.cancel();
+  if (voice.audio) voice.audio.pause();
+  voice.audio = null;
+  voice.queue = [];
 }
-function speak(text) {
+function speakWithBrowser(text) {
   if (!speechSupported) return;
-  stopSpeech();
   const utterance = new SpeechSynthesisUtterance(text);
   utterance.lang = 'en-US';
   window.speechSynthesis.speak(utterance);
 }
-function speakStep() {
-  const step = state.steps[state.step];
-  speak(step.instruction + (step.cue ? ` Arrival cue: ${step.cue}` : ''));
+function playNextClip(fallbackText) {
+  const src = voice.queue.shift();
+  if (!src) {
+    voice.audio = null;
+    return;
+  }
+  const audio = new Audio(src);
+  voice.audio = audio;
+  audio.addEventListener('ended', () => {
+    if (voice.audio === audio) playNextClip(fallbackText);
+  });
+  audio.play().catch(() => {
+    // Playback was blocked or the clip failed: say it with the browser instead.
+    if (voice.audio !== audio) return;
+    voice.audio = null;
+    voice.queue = [];
+    speakWithBrowser(fallbackText);
+  });
+}
+/** Speaks one phrase or several in order, as one message. */
+function speak(phrases) {
+  const list = (Array.isArray(phrases) ? phrases : [phrases]).filter(Boolean);
+  if (!list.length) return;
+  stopSpeech();
+  const files =
+    settings.speechVoice === 'anchor' && voice.clips
+      ? list.map((phrase) => voice.clips[phrase])
+      : [];
+  if (files.length && files.every(Boolean)) {
+    voice.queue = files.map((file) => `./voice/${encodeURIComponent(file)}`);
+    playNextClip(list.join(' '));
+  } else {
+    speakWithBrowser(list.join(' '));
+  }
+}
+function speakStep(intro) {
+  speak([intro, spokenStep(state.steps[state.step])]);
+}
+async function loadVoice() {
+  try {
+    const response = await fetch('./voice/voice_manifest.json', { cache: 'no-cache' });
+    if (!response.ok) return;
+    const manifest = await response.json();
+    if (manifest.formatVersion !== 1 || typeof manifest.clips !== 'object') return;
+    voice.clips = manifest.clips;
+    voice.name = String(manifest.voice?.name ?? '');
+  } catch {
+    // No recorded voice in this build: browser speech is used.
+  }
+  syncSpeechControls();
+}
+function syncSpeechControls() {
+  all('[data-setting="spokenDirections"], [data-setting="nearbyAudioAlerts"]').forEach((input) => {
+    input.disabled = !speechAvailable();
+  });
+  $('#test-voice').disabled = !speechAvailable();
+  $('#voice-select').disabled = !voice.clips;
+  $('#speech-support').textContent = voice.clips
+    ? `Anchor voice is ${voice.name}, recorded with ElevenLabs. Browser voice depends on your browser and device.`
+    : speechSupported
+      ? 'Voice availability depends on your browser and device.'
+      : 'Speech is unavailable in this browser. All directions remain visible as text.';
+  $('#voice-credit').hidden = !voice.clips;
+  if (voice.clips)
+    $('#voice-credit').textContent = `Anchor voice: ${voice.name}, by ElevenLabs (elevenlabs.io).`;
 }
 function canSearch() {
   return Boolean(state.startID && state.destinationID && state.startID !== state.destinationID);
@@ -103,14 +180,16 @@ function renderGuidance(announce = true) {
     state.steps,
     state.step,
     settings,
-    speechSupported,
+    speechAvailable(),
     state.speechPaused,
   );
   if (announce) {
     // Browser speech remains opt-in: unlike SwiftUI, browsers cannot detect VoiceOver.
     // The focused instruction includes progress and the arrival cue for screen readers.
     $('#guidance-instruction').focus();
-    if (settings.spokenDirections && !state.speechPaused) speakStep();
+    const intro = state.introPending ? routeIntro(state.map, state.route) : null;
+    state.introPending = false;
+    if (settings.spokenDirections && !state.speechPaused) speakStep(intro);
   }
 }
 
@@ -193,7 +272,8 @@ function changeSetting(key, value) {
   $('#settings-status').textContent = saveSettings(storage, settings)
     ? 'Preferences saved in this browser.'
     : 'Storage is unavailable. Your preferences will last for this session only.';
-  if (key === 'spokenDirections' || key === 'nearbyAudioAlerts') stopSpeech();
+  if (key === 'spokenDirections' || key === 'nearbyAudioAlerts' || key === 'speechVoice')
+    stopSpeech();
   if (key === 'nearbyAlertDistance') state.policy = new ProximityPolicy(value);
 }
 
@@ -220,11 +300,11 @@ function simulationTick() {
   if (!event) return;
   const message =
     event === 'near'
-      ? `Simulated surface within ${distance.toFixed(2)} meters.`
+      ? proximityWarning(distance)
       : event === 'unreliable'
-        ? 'Simulated depth readings unavailable.'
-        : 'Simulated depth readings restored.';
-  $('#nearby-event').textContent = message;
+        ? DEPTH_UNAVAILABLE
+        : DEPTH_RESTORED;
+  $('#nearby-event').textContent = `Simulated: ${message}`;
   if (settings.nearbyAudioAlerts) speak(message);
   if (settings.nearbyHapticAlerts && vibrationSupported && event !== 'restored')
     navigator.vibrate([120, 80, 120]);
@@ -273,7 +353,11 @@ all('[data-setting]').forEach((input) =>
   input.addEventListener('change', () =>
     changeSetting(
       input.dataset.setting,
-      input.type === 'checkbox' ? input.checked : Number(input.value),
+      input.type === 'checkbox'
+        ? input.checked
+        : input.dataset.setting === 'speechVoice'
+          ? input.value
+          : Number(input.value),
     ),
   ),
 );
@@ -282,6 +366,7 @@ $('#result').addEventListener('click', (event) => {
   state.steps = guidanceSteps(state.route);
   state.step = 0;
   state.speechPaused = false;
+  state.introPending = true;
   goTo('guidance');
 });
 $('#guidance-content').addEventListener('click', (event) => {
@@ -338,16 +423,11 @@ window.addEventListener('pagehide', () => {
 });
 $('#retry').addEventListener('click', () => loadMap());
 
-$('#speech-support').textContent = speechSupported
-  ? 'Voice availability depends on your browser and device.'
-  : 'Speech is unavailable in this browser. All directions remain visible as text.';
 $('#vibration-support').textContent = vibrationSupported
   ? 'This browser exposes vibration. Your hardware may still ignore it.'
   : 'Haptic alerts are unavailable in this browser. Most laptops cannot vibrate.';
-all('[data-setting="spokenDirections"], [data-setting="nearbyAudioAlerts"]').forEach((input) => {
-  input.disabled = !speechSupported;
-});
-$('#test-voice').disabled = !speechSupported;
+syncSpeechControls();
+loadVoice();
 $('[data-setting="nearbyHapticAlerts"]').disabled = !vibrationSupported;
 syncSettings();
 

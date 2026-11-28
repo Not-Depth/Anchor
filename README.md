@@ -26,7 +26,7 @@ See **[web/README.md](web/README.md)** for Windows troubleshooting, team setup, 
 A native iPhone app (Swift, SwiftUI) with three tabs:
 
 - **Routes**: pick a starting point and destination. Review the route, then follow landmark-based steps that you confirm one at a time.
-- **Nearby** (experimental): a real ARKit LiDAR depth reading of the surface in the center of the camera view, with optional audio and haptic alerts.
+- **Nearby** (experimental): a full-screen camera with a real ARKit LiDAR depth reading of the surface in the center of the view. Optional audio and haptic alerts say "Warning, object 1.2 meters away." and, within 0.5 m, add "Back up." The default alert distance is 1.5 m.
 - **Settings**: independent switches for spoken directions and nearby audio/haptic alerts, plus the alert distance. These are saved on the device.
 
 > **The map is fictional demo data** ("Demo Hall (fictional)"). It does not describe Davis Hall or any real building. Every route screen says so.
@@ -183,7 +183,7 @@ ARView (camera) ─► ARSession ─► DepthFrameDelegate (background queue, �
 | Room 201 → Room 105 | Uses the authored reverse directions: "Go down the stairs to Floor 1…". |
 | North Plaza → Annex reading room | Route found, with a "Before you go" warning that the skybridge's availability isn't confirmed. |
 | Room 105 → North Plaza vs. North Plaza → Room 105 | The exit-only door is used leaving the building but never entering it (one-way). |
-| Nearby tab, pointed at a wall about 1 m away | A LiDAR reading of about 1 m, plus a sound or vibration if alerts are on. |
+| Nearby tab, pointed at a wall about 1 m away | The camera fills the screen with a reading of about 1 m and an orange Warning banner; with alerts on, "Warning, object 1.0 meters away." and a vibration. Closer than 0.5 m: a red banner, "Back up." and a stronger vibration. |
 
 ---
 
@@ -237,7 +237,7 @@ On steps that change floor (stairs, elevator), Anchor checks the change with the
 When VoiceOver is off, directions and alerts are spoken by **Matilda**, a friendly, clear ElevenLabs voice. The clips are recorded **ahead of time** and bundled in `Resources/Voice/`:
 
 - The app **never contacts ElevenLabs**. There is no API key in the app or the repo, no network use, no per-use cost, and speech starts instantly, even with no signal indoors.
-- `Core/Speech/SpokenPhrases.swift` builds every sentence the app can say from the same code that says it. Today that's 60 phrases, about 4,700 characters.
+- `Core/Speech/SpokenPhrases.swift` builds every sentence the app can say from the same code that says it. Today that's 60 phrases, about 5,000 characters.
 - A test fails if any phrase has no clip, so a map edit can't quietly switch part of the app to a different voice. If a clip is missing on the phone, that message uses the iPhone voice, and Settings says how many phrases are missing.
 - **Settings → Voice** switches to the iPhone voice, which follows the person's Spoken Content voice and speaking rate. Recorded clips always play at their recorded speed.
 - With **VoiceOver on**, VoiceOver reads everything in its own voice, as before. Most blind iPhone users have VoiceOver on, so for them the Anchor voice is only heard if they turn VoiceOver off.
