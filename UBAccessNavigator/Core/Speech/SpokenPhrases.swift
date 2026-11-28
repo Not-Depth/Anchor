@@ -18,9 +18,11 @@ public enum SpokenPhrases {
         "Floor change sensed: you went \(change.direction.word) \(FloorText.count(change.floors))."
     }
 
-    /// Nearby alert, e.g. "Surface at 0.8 meters".
-    static func surface(atMeters distance: Double) -> String {
-        "Surface at \(DistanceText.spokenDepth(distance))"
+    /// Nearby alert, e.g. "Warning, object 0.8 meters away." Within the back-up distance
+    /// it adds "Back up.", e.g. "Warning, object 0.4 meters away. Back up."
+    static func proximityWarning(atMeters distance: Double) -> String {
+        let warning = "Warning, object \(DistanceText.spokenDepth(distance)) away."
+        return ProximityAlertPolicy.needsBackUp(distance) ? warning + " Back up." : warning
     }
 
     /// Every distance a nearby alert can report, at the one-decimal precision it is spoken.
@@ -42,7 +44,7 @@ public enum SpokenPhrases {
         var phrases: Set<String> = [voiceTest, depthReadingsUnavailable, depthReadingsRestored,
                                     floorChangeWrongDirection, floorChangeWrongCount]
         for distance in alertDistances() {
-            phrases.insert(surface(atMeters: distance))
+            phrases.insert(proximityWarning(atMeters: distance))
         }
 
         // Every route the Routes screen can produce, spoken exactly as GuidanceView speaks it.

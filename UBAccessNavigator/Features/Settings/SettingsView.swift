@@ -61,7 +61,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Nearby alerts (experimental)")
                 } footer: {
-                    Text("Alerts respond to how close surfaces are in the center of the camera view. They do not identify objects and can miss hazards such as glass, thin poles or drop-offs. Keep using your cane, guide dog or other usual mobility aids.")
+                    Text("Alerts say how far away the nearest surface is in the center of the camera view, for example “Warning, object 1.2 meters away.” Within 0.5 m they also say “Back up.” They do not identify objects and can miss hazards such as glass, thin poles or drop-offs. Keep using your cane, guide dog or other usual mobility aids.")
                 }
 
                 if let map = model.map {

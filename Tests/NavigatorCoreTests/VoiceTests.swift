@@ -51,10 +51,23 @@ final class SpokenPhrasesTests: XCTestCase {
     func testEveryDistanceAnAlertCanSpeakIsInCatalog() throws {
         let catalog = Set(SpokenPhrases.all(in: try TestSupport.demoMap()))
         for millimeters in 100...2250 {
-            let phrase = SpokenPhrases.surface(atMeters: Double(millimeters) / 1000)
+            let phrase = SpokenPhrases.proximityWarning(atMeters: Double(millimeters) / 1000)
             XCTAssertTrue(catalog.contains(phrase), "Missing: \(phrase)")
         }
-        XCTAssertEqual(SpokenPhrases.surface(atMeters: 0.8), "Surface at 0.8 meters")
+    }
+
+    func testWarningWordingAndBackUp() {
+        XCTAssertEqual(SpokenPhrases.proximityWarning(atMeters: 1.2), "Warning, object 1.2 meters away.")
+        XCTAssertEqual(SpokenPhrases.proximityWarning(atMeters: 0.56), "Warning, object 0.6 meters away.")
+        XCTAssertEqual(SpokenPhrases.proximityWarning(atMeters: 0.54), "Warning, object 0.5 meters away. Back up.")
+        XCTAssertEqual(SpokenPhrases.proximityWarning(atMeters: 0.3), "Warning, object 0.3 meters away. Back up.")
+        // The words and the number never disagree at the rounding edge.
+        for millimeters in 100...2250 {
+            let distance = Double(millimeters) / 1000
+            let phrase = SpokenPhrases.proximityWarning(atMeters: distance)
+            let spoken = Double(phrase.split(separator: " ")[2])!
+            XCTAssertEqual(phrase.hasSuffix("Back up."), spoken <= ProximityAlertPolicy.backUpDistance, phrase)
+        }
     }
 
     func testCatalogIsSortedWithoutDuplicatesOrBlanks() throws {

@@ -36,7 +36,7 @@ final class NearbyViewModel {
     private let settings: AppSettings
     private let speech: SpeechService
     private let haptics: HapticsService
-    @ObservationIgnored private var alertPolicy = ProximityAlertPolicy(alertDistance: 1.0)
+    @ObservationIgnored private var alertPolicy = ProximityAlertPolicy(alertDistance: ProximityAlertPolicy.defaultAlertDistance)
     @ObservationIgnored private var tickTask: Task<Void, Never>?
     @ObservationIgnored private var resumeWhenActive = false
 
@@ -213,8 +213,12 @@ final class NearbyViewModel {
     private func deliver(_ event: ProximityAlertPolicy.Event) {
         switch event {
         case .near(let distance):
-            if settings.nearbyHapticAlerts { haptics.proximityAlert() }
-            if settings.nearbyAudioAlerts { speech.speak(SpokenPhrases.surface(atMeters: distance)) }
+            // Within the back-up distance the stronger warning haptic plays, and the
+            // spoken warning adds "Back up."
+            if settings.nearbyHapticAlerts {
+                if ProximityAlertPolicy.needsBackUp(distance) { haptics.warning() } else { haptics.proximityAlert() }
+            }
+            if settings.nearbyAudioAlerts { speech.speak(SpokenPhrases.proximityWarning(atMeters: distance)) }
         case .readingsUnreliable:
             if settings.nearbyHapticAlerts { haptics.warning() }
             if settings.nearbyAudioAlerts { speech.speak(SpokenPhrases.depthReadingsUnavailable) }
