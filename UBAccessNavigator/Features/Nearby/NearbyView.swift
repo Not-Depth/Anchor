@@ -7,18 +7,32 @@ struct NearbyView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openURL) private var openURL
 
+    /// Size of the depth reading, scaled with the person's text size.
+    @ScaledMetric(relativeTo: .largeTitle) private var readingSize: CGFloat = 56
+
     private var vm: NearbyViewModel { model.nearby }
+
+    /// While depth sensing runs, the camera fills the whole screen, like a camera app.
+    private var cameraActive: Bool { vm.state == .running || vm.state == .interrupted }
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    experimentalNotice
-                    content
+            Group {
+                if cameraActive {
+                    cameraScreen
+                } else {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 20) {
+                            experimentalNotice
+                            content
+                        }
+                        .padding()
+                    }
+                    .navigationTitle("Nearby")
                 }
-                .padding()
             }
-            .navigationTitle("Nearby")
+            .toolbar(cameraActive ? .hidden : .automatic, for: .navigationBar)
+            .toolbar(cameraActive ? .hidden : .automatic, for: .tabBar)
         }
         // Never leave the camera on when the person switches tabs.
         .onDisappear { vm.stop() }
@@ -61,10 +75,8 @@ struct NearbyView: View {
             }
 
         case .running, .interrupted:
-            cameraPreview
-            readingCard
-            alertSummary
-            largeButton("Stop", systemImage: "stop.fill") { vm.stop() }
+            // Shown full screen by `cameraScreen` instead.
+            EmptyView()
 
         case .failed(let message):
             messageCard(title: "Depth sensing stopped", message: message, systemImage: "exclamationmark.triangle")
@@ -86,52 +98,160 @@ struct NearbyView: View {
         .accessibilityElement(children: .combine)
     }
 
-    @ViewBuilder
-    private var cameraPreview: some View {
-        #if targetEnvironment(simulator)
-        EmptyView()
-        #else
-        DepthCameraView { session in vm.sessionReady(session) }
-            .frame(height: 280)
-            .clipShape(RoundedRectangle(cornerRadius: 12))
-            .overlay {
-                // Marks the analyzed region (center 30% of the view, approximately).
-                RoundedRectangle(cornerRadius: 6)
-                    .stroke(.white, lineWidth: 3)
-                    .frame(width: 90, height: 90)
-                    .shadow(radius: 2)
-            }
-            .overlay {
+    // MARK: Full-screen camera
+
+    private var cameraScreen: some View {
+        ZStack {
+            cameraFeed
+                .ignoresSafeArea()
+
+            targetBox
+                .ignoresSafeArea()
+
+            VStack(spacing: 12) {
+                topBar
+                Spacer(minLength: 0)
                 if vm.state == .interrupted {
                     Text("Camera paused by the system")
                         .font(.headline)
                         .padding()
-                        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 8))
+                        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
+                    Spacer(minLength: 0)
                 }
+                if let proximity {
+                    warningBanner(distance: proximity.distance, backUp: proximity.backUp)
+                }
+                readingCard
+                stopButton
             }
-            // The preview carries no information beyond the reading card below.
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+        }
+        .background(Color.black.ignoresSafeArea())
+        // Light status bar and dark materials over the camera image.
+        .preferredColorScheme(.dark)
+    }
+
+    @ViewBuilder
+    private var cameraFeed: some View {
+        #if targetEnvironment(simulator)
+        Color.black
+        #else
+        DepthCameraView { session in vm.sessionReady(session) }
+            // The image carries no information beyond the reading and warnings on top of it.
             .accessibilityHidden(true)
         #endif
     }
 
+    /// Marks the analyzed region: about the center 30% of the view. It turns orange inside
+    /// the alert distance and red when it's time to back up; the banner says so in words.
+    private var targetBox: some View {
+        GeometryReader { geometry in
+            let side = min(geometry.size.width, geometry.size.height) * 0.3
+            RoundedRectangle(cornerRadius: 18)
+                .stroke(targetColor, lineWidth: 4)
+                .frame(width: side, height: side)
+                .shadow(color: .black.opacity(0.5), radius: 3)
+                .position(x: geometry.size.width / 2, y: geometry.size.height / 2)
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private var targetColor: Color {
+        guard let proximity else { return .white }
+        return proximity.backUp ? .red : .orange
+    }
+
+    private var topBar: some View {
+        HStack {
+            Label("Experimental", systemImage: "exclamationmark.triangle.fill")
+                .font(.footnote.weight(.semibold))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(.ultraThinMaterial, in: Capsule())
+            Spacer()
+        }
+    }
+
+    /// The nearest reading inside the alert distance, if any. Shown even when audio and
+    /// haptic alerts are off, for people who can see the screen.
+    private var proximity: (distance: Double, backUp: Bool)? {
+        guard vm.state == .running,
+              let reading = vm.currentReading,
+              case .measured(let distance) = reading.status,
+              distance <= model.settings.nearbyAlertDistance else { return nil }
+        return (distance, ProximityAlertPolicy.needsBackUp(distance))
+    }
+
+    private func warningBanner(distance: Double, backUp: Bool) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Image(systemName: backUp ? "exclamationmark.octagon.fill" : "exclamationmark.triangle.fill")
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Warning: object \(String(format: "%.1f", DistanceText.depthTenths(distance))) m away")
+                    .font(.headline)
+                if backUp {
+                    Text("Back up")
+                        .font(.title.weight(.heavy))
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .foregroundStyle(.black)
+        .padding(16)
+        .background(backUp ? Color.red : Color.orange, in: RoundedRectangle(cornerRadius: 20))
+        .accessibilityElement(children: .combine)
+    }
+
     private var readingCard: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 4) {
             Text("Nearest surface, center of view")
-                .font(.headline)
-            Text(readingText.visual)
-                .font(.largeTitle.weight(.bold))
-                .monospacedDigit()
-            Text(readingText.detail)
-                .font(.subheadline)
+                .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.secondary)
+            Text(readingText.visual)
+                .font(.system(size: readingSize, weight: .bold, design: .rounded))
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+            Text(readingText.detail)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+            alertSummary
+                .padding(.top, 4)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding()
-        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
+        .padding(20)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 24))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Nearest surface, center of view")
         .accessibilityValue("\(readingText.spoken). \(readingText.detail)")
         .accessibilityAddTraits(.updatesFrequently)
+    }
+
+    /// A camera-style round button where the shutter would be.
+    private var stopButton: some View {
+        Button {
+            vm.stop()
+        } label: {
+            VStack(spacing: 6) {
+                ZStack {
+                    Circle()
+                        .stroke(.white.opacity(0.6), lineWidth: 4)
+                        .frame(width: 84, height: 84)
+                    Circle()
+                        .fill(.white)
+                        .frame(width: 70, height: 70)
+                    RoundedRectangle(cornerRadius: 6)
+                        .fill(.red)
+                        .frame(width: 26, height: 26)
+                }
+                Text("Stop")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.white)
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Stop depth sensing")
     }
 
     /// Text for the reading card, in visual and spoken form.
