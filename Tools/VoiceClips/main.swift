@@ -13,6 +13,9 @@
 //   --list            Print every phrase and exit (no key or network needed).
 //   --dry-run         Show what would be generated, and how many characters, then exit.
 //   --force           Re-record every clip.
+//   --fixed-only      Record only the fixed messages (voice test, nearby alerts, floor and
+//                     depth problems). Route phrases without a clip use the iPhone voice.
+//   --prune           Record nothing; just drop clips for phrases the app no longer says.
 //   --voice-id ID     Use another ElevenLabs voice (default: Matilda).
 //   --voice-name NAME Name shown in the app's Settings for that voice.
 //   --model ID        ElevenLabs model (default: eleven_multilingual_v2).
@@ -44,7 +47,7 @@ let repositoryRoot = URL(fileURLWithPath: #filePath)
     .deletingLastPathComponent()  // Tools
     .deletingLastPathComponent()  // repository root
 let resources = repositoryRoot.appendingPathComponent("UBAccessNavigator/Resources")
-let mapURL = resources.appendingPathComponent("demo_map.json")
+let mapURL = resources.appendingPathComponent("campus_map.json")
 let voiceDirectory = resources.appendingPathComponent("Voice")
 let manifestURL = voiceDirectory.appendingPathComponent("\(VoiceClipManifest.resourceName).json")
 let clipPrefix = "anchor-voice-"
@@ -196,6 +199,8 @@ func option(_ name: String) -> String? {
 let listOnly = flag("--list")
 let dryRun = flag("--dry-run")
 let force = flag("--force")
+let fixedOnly = flag("--fixed-only")
+let pruneOnly = flag("--prune")
 var voice = defaultVoice
 if let id = option("--voice-id") {
     voice.voiceID = id
@@ -232,11 +237,11 @@ if !force, let data = try? Data(contentsOf: manifestURL),
     }
 }
 
-let toRecord = manifest.missing(from: phrases)
+let toRecord = pruneOnly ? [] : manifest.missing(from: fixedOnly ? SpokenPhrases.fixed() : phrases)
 let characters = toRecord.reduce(0) { $0 + $1.count }
 note("""
 Voice: \(voice.name) (\(voice.voiceID)), model \(voice.modelID)
-\(phrases.count) phrases: \(manifest.clips.count) already recorded, \(toRecord.count) to record (\(characters) characters).
+\(phrases.count) phrases: \(manifest.clips.count) already recorded, \(toRecord.count) to record (\(characters) characters)\(fixedOnly ? ", fixed messages only" : "").
 """)
 if dryRun {
     toRecord.forEach { print("  \($0)") }

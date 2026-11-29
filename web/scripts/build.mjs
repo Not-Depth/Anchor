@@ -5,7 +5,7 @@ import { validateMap } from '../src/core/map.js';
 
 export const webRoot = fileURLToPath(new URL('../', import.meta.url));
 export const mapPath = fileURLToPath(
-  new URL('../../UBAccessNavigator/Resources/demo_map.json', import.meta.url),
+  new URL('../../UBAccessNavigator/Resources/campus_map.json', import.meta.url),
 );
 // The recorded Anchor voice, shared with the iPhone app (see Tools/VoiceClips).
 export const voicePath = fileURLToPath(
@@ -21,7 +21,7 @@ export async function build() {
     await cp(resolve(webRoot, name), resolve(output, name), { recursive: true });
   }
   // The native project's map is the source of truth, not a separately edited web copy.
-  await writeFile(resolve(output, 'data/demo_map.json'), source);
+  await writeFile(resolve(output, 'data/campus_map.json'), source);
   try {
     await cp(voicePath, resolve(output, 'voice'), { recursive: true });
   } catch (error) {

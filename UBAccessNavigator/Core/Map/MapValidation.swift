@@ -20,7 +20,8 @@ struct MapIssue: Equatable, CustomStringConvertible {
 /// Checks a map for mistakes that would make routing wrong or misleading.
 ///
 /// The most important rule is about honesty: a fictional map can never claim on-site
-/// verification, and verified data must say who checked it and when.
+/// verification, a real building's map can never contain simulated data, and verified
+/// data must say who checked it and when.
 enum MapValidator {
     static func validate(_ map: CampusMap) -> [MapIssue] {
         var issues: [MapIssue] = []

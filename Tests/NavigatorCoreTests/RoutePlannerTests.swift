@@ -6,95 +6,109 @@ final class RoutePlannerTests: XCTestCase {
         route.legs.map(\.connection.id)
     }
 
-    // MARK: Demo map scenarios
+    // MARK: Davis Hall scenarios
 
-    func testShortestRouteUsesTheStairs() throws {
-        let planner = RoutePlanner(map: try TestSupport.demoMap())
-        let route = try XCTUnwrap(planner.route(from: "plaza", to: "room-201").successValue)
+    private let allFloorChanges: Set<String> = [
+        "elevators-1-2", "elevators-2-3", "elevators-1-3",
+        "west-stairwell-1-2", "west-stairwell-2-3", "west-stairwell-1-3",
+        "east-stairwell-1-2", "east-stairwell-2-3", "east-stairwell-1-3",
+        "stairway-s103-s203a", "stairway-s203b-s308",
+    ]
 
-        XCTAssertEqual(legIDs(route), [
-            "front-steps", "lobby-doors", "west-to-stairwell",
-            "stairwell-a-stairs", "f2-stairwell-to-central", "central-to-room-201",
-        ])
-        XCTAssertTrue(route.usesStairs)
-        XCTAssertEqual(route.totalRoutingCost, 47)
-        XCTAssertTrue(route.usesSimulatedData)
+    func testNorthEntranceToDavis101FollowsTheMainHallway() throws {
+        let planner = RoutePlanner(map: try TestSupport.campusMap())
+        let route = try XCTUnwrap(planner.route(from: "north-entrance", to: "room-101").successValue)
+        XCTAssertEqual(legIDs(route), ["north-entrance-doors", "c102-north-hall", "c102-south-hall", "davis-101-back-doors"])
+        XCTAssertEqual(route.recordedLengthMeters, 8 + 10 + 15 + 8)
+        XCTAssertEqual(route.lengthNote, "estimated from floor plan")
+        XCTAssertFalse(route.usesSimulatedData)
     }
 
-    func testClosedStairwellReroutesThroughTheElevator() throws {
-        let map = TestSupport.setting(.unavailable, on: ["stairwell-a-stairs"], in: try TestSupport.demoMap())
-        let route = try XCTUnwrap(RoutePlanner(map: map).route(from: "plaza", to: "room-201").successValue)
-
+    func testThirdFloorByElevatorRidesStraightThrough() throws {
+        let planner = RoutePlanner(map: try TestSupport.campusMap())
+        let route = try XCTUnwrap(planner.route(from: "north-entrance", to: "room-301").successValue)
         XCTAssertEqual(legIDs(route), [
-            "front-steps", "lobby-doors", "main-corridor", "east-to-elevator",
-            "elevator-a", "f2-elevator-to-central", "central-to-room-201",
+            "north-entrance-doors", "c102-north-hall", "elevators-1-3",
+            "c309-south-hall", "c309-to-c302", "corridor-c302", "classroom-301-door",
         ])
-        XCTAssertFalse(legIDs(route).contains("stairwell-a-stairs"))
-        // The elevator has no recorded length, so it is counted as unknown rather than invented.
+        // One elevator ride, not two: nobody should be told to get out at Floor 2.
+        XCTAssertEqual(route.legs.filter { $0.connection.type == .elevator }.count, 1)
         XCTAssertEqual(route.legsWithUnknownLength, 1)
-        XCTAssertEqual(route.recordedLengthMeters, 6 + 8 + 25 + 10 + 20 + 6)
+    }
+
+    func testClosedElevatorsRerouteByStairs() throws {
+        let map = TestSupport.setting(.unavailable, on: ["elevators-1-2", "elevators-2-3", "elevators-1-3"],
+                                      in: try TestSupport.campusMap())
+        let route = try XCTUnwrap(RoutePlanner(map: map).route(from: "north-entrance", to: "room-301").successValue)
+        XCTAssertFalse(route.legs.contains { $0.connection.type == .elevator })
+        XCTAssertTrue(route.usesStairs)
+        XCTAssertEqual(route.landmarksInOrder.last?.id, "room-301")
     }
 
     func testEveryWayUpstairsClosedExplainsTheBlocker() throws {
-        let map = TestSupport.setting(.unavailable, on: ["stairwell-a-stairs", "elevator-a"], in: try TestSupport.demoMap())
-
-        let failure = RoutePlanner(map: map).route(from: "plaza", to: "room-201").failureValue
+        let map = TestSupport.setting(.unavailable, on: allFloorChanges, in: try TestSupport.campusMap())
+        let failure = RoutePlanner(map: map).route(from: "north-entrance", to: "room-301").failureValue
         guard case .noSuitableRoute(let diagnosis)? = failure else {
             return XCTFail("Expected noSuitableRoute, got \(String(describing: failure))")
         }
         XCTAssertEqual(diagnosis.reason, .blockedByUnavailableConnections)
-        XCTAssertEqual(diagnosis.blockingConnections.map(\.id), ["stairwell-a-stairs"])
-        XCTAssertTrue(diagnosis.explanation.contains("Stairwell A stairs (unavailable)"))
+        XCTAssertEqual(diagnosis.blockingConnections.count, 1)
+        XCTAssertTrue(diagnosis.blockingConnections.allSatisfy { [.stairs, .elevator].contains($0.type) })
+        XCTAssertTrue(diagnosis.explanation.contains("(unavailable)"))
     }
 
-    func testUnknownAvailabilityIsAllowedButWarned() throws {
-        let planner = RoutePlanner(map: try TestSupport.demoMap())
-        let route = try XCTUnwrap(planner.route(from: "plaza", to: "annex-reading-room").successValue)
-        XCTAssertEqual(route.legs.last?.connection.id, "annex-skybridge")
-        XCTAssertEqual(route.warnings, ["Skybridge to Annex: current availability is not confirmed."])
+    func testRoutesGoAroundDavis101NotThroughIt() throws {
+        // The lecture hall has doors on two sides; cutting through it would be shorter.
+        let planner = RoutePlanner(map: try TestSupport.campusMap())
+        let route = try XCTUnwrap(planner.route(from: "east-entrance", to: "room-205").successValue)
+        XCTAssertFalse(route.landmarksInOrder.dropLast().contains { $0.id == "room-101" })
+        XCTAssertEqual(legIDs(route), [
+            "east-entrance-doors", "walkway-beside-101", "stairway-s103-s203a",
+            "stair-s203a-landing", "classroom-205-door",
+        ])
     }
 
-    func testOneWayExitDoorIsOnlyUsedInItsDirection() throws {
-        let planner = RoutePlanner(map: try TestSupport.demoMap())
-
-        let outbound = try XCTUnwrap(planner.route(from: "room-105", to: "plaza").successValue)
-        XCTAssertEqual(legIDs(outbound), ["east-to-room-105", "east-exit-door"])
-
-        let inbound = try XCTUnwrap(planner.route(from: "plaza", to: "room-105").successValue)
-        XCTAssertFalse(legIDs(inbound).contains("east-exit-door"))
-        XCTAssertEqual(legIDs(inbound), ["front-steps", "lobby-doors", "main-corridor", "east-to-room-105"])
+    func testFloorPlanRoutesShowOneDataWarning() throws {
+        let planner = RoutePlanner(map: try TestSupport.campusMap())
+        let route = try XCTUnwrap(planner.route(from: "north-entrance", to: "room-301").successValue)
+        XCTAssertEqual(route.warnings, [Route.floorPlanWarning])
     }
 
     func testReverseInstructionIsUsedWhenTravelingBackwards() throws {
-        let planner = RoutePlanner(map: try TestSupport.demoMap())
-        let route = try XCTUnwrap(planner.route(from: "room-201", to: "room-105").successValue)
-
-        let stairsLeg = try XCTUnwrap(route.legs.first { $0.connection.id == "stairwell-a-stairs" })
-        XCTAssertTrue(stairsLeg.isReversed)
-        XCTAssertTrue(stairsLeg.instruction.contains("Go down the stairs to Floor 1"))
-        XCTAssertEqual(route.landmarksInOrder.first?.id, "room-201")
-        XCTAssertEqual(route.landmarksInOrder.last?.id, "room-105")
+        let planner = RoutePlanner(map: try TestSupport.campusMap())
+        let route = try XCTUnwrap(planner.route(from: "room-301", to: "north-entrance").successValue)
+        let ride = try XCTUnwrap(route.legs.first { $0.connection.id == "elevators-1-3" })
+        XCTAssertTrue(ride.isReversed)
+        XCTAssertTrue(ride.instruction.contains("select Floor 1"))
+        XCTAssertEqual(route.legs.last?.instruction,
+                       "From the main hallway, go through the double doors into the north entrance vestibule.")
     }
 
-    func testEveryDemoRouteIsConnectedAndUsesOnlyUsableConnections() throws {
+    func testEveryCampusRouteIsConnectedAndNeverPassesThroughARoom() throws {
         // Covers every start/destination pair, not just the named examples above.
-        let map = try TestSupport.demoMap()
+        let map = try TestSupport.campusMap()
         let planner = RoutePlanner(map: map)
+        var routes = 0
         for start in map.startLandmarks {
             for destination in map.destinationLandmarks where destination.id != start.id {
                 let route = try XCTUnwrap(planner.route(from: start.id, to: destination.id).successValue,
                                           "\(start.id) -> \(destination.id)")
+                routes += 1
                 var current = start.id
-                for leg in route.legs {
+                for (index, leg) in route.legs.enumerated() {
                     XCTAssertEqual(leg.from.id, current)
                     XCTAssertNotEqual(leg.connection.availability, .unavailable)
                     XCTAssertFalse(leg.instruction.isEmpty)
                     if leg.isReversed { XCTAssertEqual(leg.connection.direction, .bidirectional) }
+                    if index < route.legs.count - 1 {
+                        XCTAssertNotEqual(leg.to.kind, .room, "\(start.id) -> \(destination.id) passes through \(leg.to.id)")
+                    }
                     current = leg.to.id
                 }
                 XCTAssertEqual(current, destination.id)
             }
         }
+        XCTAssertGreaterThan(routes, 400)
     }
 
     // MARK: Edge cases on small maps
@@ -109,9 +123,9 @@ final class RoutePlannerTests: XCTestCase {
     }
 
     func testSameStartAndDestinationAndUnknownIDs() throws {
-        let planner = RoutePlanner(map: try TestSupport.demoMap())
-        XCTAssertEqual(planner.route(from: "plaza", to: "plaza").failureValue, .sameStartAndDestination)
-        XCTAssertEqual(planner.route(from: "nowhere", to: "plaza").failureValue, .unknownLandmark("nowhere"))
+        let planner = RoutePlanner(map: try TestSupport.campusMap())
+        XCTAssertEqual(planner.route(from: "north-entrance", to: "north-entrance").failureValue, .sameStartAndDestination)
+        XCTAssertEqual(planner.route(from: "nowhere", to: "north-entrance").failureValue, .unknownLandmark("nowhere"))
     }
 
     func testUnavailableConnectionIsNeverUsed() {
@@ -141,6 +155,31 @@ final class RoutePlannerTests: XCTestCase {
         }
         XCTAssertEqual(diagnosis.reason, .blockedByUnavailableConnections)
         XCTAssertEqual(diagnosis.blockingConnections.map(\.id), ["lift"])
+    }
+
+    func testRouteAvoidsPassingThroughARoom() {
+        let map = TestSupport.map(
+            landmarks: [TestSupport.landmark("a"), TestSupport.landmark("hall", kind: .room), TestSupport.landmark("b")],
+            connections: [
+                TestSupport.connection("a-hall", "a", "hall", length: 5),
+                TestSupport.connection("hall-b", "hall", "b", length: 5),
+                TestSupport.connection("long-way", "a", "b", length: 40),
+            ]
+        )
+        let route = RoutePlanner(map: map).route(from: "a", to: "b").successValue
+        XCTAssertEqual(route.map(legIDs), ["long-way"])
+        // A room is still fine as the start or the destination.
+        XCTAssertEqual(RoutePlanner(map: map).route(from: "hall", to: "b").successValue.map(legIDs), ["hall-b"])
+        XCTAssertEqual(RoutePlanner(map: map).route(from: "a", to: "hall").successValue.map(legIDs), ["a-hall"])
+    }
+
+    func testOnlyWayThroughARoomIsNoRoute() {
+        let map = TestSupport.map(
+            landmarks: [TestSupport.landmark("a"), TestSupport.landmark("hall", kind: .room), TestSupport.landmark("b")],
+            connections: [TestSupport.connection("a-hall", "a", "hall"), TestSupport.connection("hall-b", "hall", "b")]
+        )
+        XCTAssertEqual(RoutePlanner(map: map).route(from: "a", to: "b").failureValue,
+                       .noSuitableRoute(NoRouteDiagnosis(reason: .notConnected, blockingConnections: [])))
     }
 
     func testRoutingCostCanOverrideLength() {

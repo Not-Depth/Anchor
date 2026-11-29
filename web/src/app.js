@@ -1,4 +1,4 @@
-import { validateMap } from './core/map.js';
+import { validateMap, dataStatusName, needsOnSiteCheck } from './core/map.js';
 import { planRoute } from './core/routing.js';
 import { guidanceSteps, moveStep, routeIntro, spokenStep } from './core/guidance.js';
 import { loadSettings, saveSettings } from './core/settings.js';
@@ -39,7 +39,7 @@ const state = {
 };
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 // The one-tap demo route on the Routes screen, shown only if the map has both places.
-const DEMO_ROUTE = { startID: 'plaza', destinationID: 'room-201' };
+const DEMO_ROUTE = { startID: 'north-entrance', destinationID: 'room-301' };
 // How deep each screen sits in its navigation stack, for push and pop transitions.
 const DEPTH = {
   routes: 0,
@@ -220,6 +220,7 @@ function renderGuidance(announce = true) {
     settings,
     speechAvailable(),
     state.speechPaused,
+    state.map.dataStatus,
   );
   if (announce) {
     // Browser speech remains opt-in: unlike SwiftUI, browsers cannot detect VoiceOver.
@@ -544,7 +545,7 @@ async function loadMap() {
   $('#loading').hidden = false;
   $('#load-error').hidden = true;
   try {
-    const response = await fetch('./data/demo_map.json', { cache: 'no-cache' });
+    const response = await fetch('./data/campus_map.json', { cache: 'no-cache' });
     if (!response.ok) throw new Error(`Map request failed (${response.status}).`);
     const map = await response.json();
     const errors = validateMap(map);
@@ -553,6 +554,9 @@ async function loadMap() {
     $('#disclaimer').textContent = map.disclaimer;
     $('#map-disclaimer').textContent = map.disclaimer;
     $('#map-name').textContent = map.name;
+    $('#data-status').textContent = dataStatusName(map.dataStatus);
+    $('#map-status').textContent = dataStatusName(map.dataStatus);
+    $('#data-status-icon').hidden = !needsOnSiteCheck(map.dataStatus);
     const demoStart = map.landmarks.find((item) => item.id === DEMO_ROUTE.startID);
     const demoDestination = map.landmarks.find((item) => item.id === DEMO_ROUTE.destinationID);
     $('#quick-start').hidden = !(demoStart?.canStartHere && demoDestination?.isDestination);

@@ -100,7 +100,7 @@ struct RouteGuidance: Equatable {
                 instruction: leg.instruction,
                 arrivalCue: leg.to.arrivalCue,
                 confirmLabel: "I've reached \(leg.to.name)",
-                details: details(for: leg, simulated: route.usesSimulatedData),
+                details: details(for: leg, lengthNote: route.lengthNote),
                 floorChange: route.expectedFloorChange(for: leg)
             ))
         }
@@ -116,11 +116,11 @@ struct RouteGuidance: Equatable {
         return steps
     }
 
-    private static func details(for leg: RouteLeg, simulated: Bool) -> [String] {
+    private static func details(for leg: RouteLeg, lengthNote: String?) -> [String] {
         let c = leg.connection
         var lines = ["\(c.type.displayName): \(c.name)"]
         if let length = c.lengthMeters {
-            lines.append("Recorded length: \(DistanceText.meters(length))" + (simulated ? " (simulated)" : ""))
+            lines.append("Length: \(DistanceText.meters(length))" + (lengthNote.map { " (\($0))" } ?? ""))
         } else {
             lines.append("Length not recorded")
         }

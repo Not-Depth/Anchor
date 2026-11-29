@@ -3,9 +3,11 @@ import Foundation
 /// Every sentence the app can speak, built by the same code that speaks it.
 ///
 /// The recorded Anchor voice is a set of audio clips generated ahead of time
-/// (see Tools/VoiceClips). This catalog is what the clips are generated from, and the
-/// tests check that every entry has a clip, so a map edit that adds new wording is
-/// caught instead of silently switching to a different voice.
+/// (see Tools/VoiceClips). This catalog is what the clips are generated from.
+/// - `fixed()`: messages that don't depend on the map. The tests require a clip for each.
+/// - `routePhrases(in:)`: everything said along routes, which changes whenever the map
+///   does. Phrases without a clip are spoken by the iPhone voice, and Settings says how
+///   many there are, so a map edit is never a silent change of voice.
 public enum SpokenPhrases {
     static let voiceTest = "This is how route directions will sound."
     static let depthReadingsUnavailable = "Depth readings unavailable. Alerts paused."
@@ -41,13 +43,24 @@ public enum SpokenPhrases {
 
     /// All phrases for this map, sorted and without duplicates.
     static func all(in map: CampusMap) -> [String] {
+        Array(Set(fixed()).union(routePhrases(in: map))).sorted()
+    }
+
+    /// Messages that are the same whatever the map: voice test, nearby alerts, depth and
+    /// floor-check problems. Sorted.
+    public static func fixed() -> [String] {
         var phrases: Set<String> = [voiceTest, depthReadingsUnavailable, depthReadingsRestored,
                                     floorChangeWrongDirection, floorChangeWrongCount]
         for distance in alertDistances() {
             phrases.insert(proximityWarning(atMeters: distance))
         }
+        return phrases.sorted()
+    }
 
-        // Every route the Routes screen can produce, spoken exactly as GuidanceView speaks it.
+    /// Everything said along this map's routes, spoken exactly as GuidanceView speaks it:
+    /// route intros, steps and floor-check confirmations. Sorted.
+    static func routePhrases(in map: CampusMap) -> [String] {
+        var phrases: Set<String> = []
         let planner = RoutePlanner(map: map)
         for start in map.startLandmarks {
             for destination in map.destinationLandmarks where destination.id != start.id {

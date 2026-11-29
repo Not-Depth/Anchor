@@ -85,27 +85,35 @@ final class FloorChangeTests: XCTestCase {
 }
 
 final class FloorGuidanceTests: XCTestCase {
-    func testOnlyTheStairsStepChangesFloor() throws {
-        let map = try TestSupport.demoMap()
-        let route = try RoutePlanner(map: map).route(from: "plaza", to: "room-201").get()
-        let steps = RouteGuidance(route: route).steps
-        let changing = steps.filter { $0.floorChange != nil }
+    func testOneElevatorRideExpectsTwoFloorsUp() throws {
+        let map = try TestSupport.campusMap()
+        let route = try RoutePlanner(map: map).route(from: "north-entrance", to: "room-301").get()
+        let changing = RouteGuidance(route: route).steps.filter { $0.floorChange != nil }
         XCTAssertEqual(changing.count, 1)
-        XCTAssertEqual(changing.first?.details.first, "Stairs: Stairwell A stairs")
-        XCTAssertEqual(changing.first?.floorChange, ExpectedFloorChange(direction: .up, floors: 1))
+        XCTAssertEqual(changing.first?.details.first, "Elevator: Elevators, Floor 1 to Floor 3")
+        XCTAssertEqual(changing.first?.floorChange, ExpectedFloorChange(direction: .up, floors: 2))
     }
 
-    func testGoingDownstairsExpectsDown() throws {
-        let map = try TestSupport.demoMap()
-        let route = try RoutePlanner(map: map).route(from: "room-201", to: "room-105").get()
+    func testGoingBackDownExpectsTwoFloorsDown() throws {
+        let map = try TestSupport.campusMap()
+        let route = try RoutePlanner(map: map).route(from: "room-301", to: "north-entrance").get()
         let changes = RouteGuidance(route: route).steps.compactMap(\.floorChange)
-        XCTAssertEqual(changes, [ExpectedFloorChange(direction: .down, floors: 1)])
+        XCTAssertEqual(changes, [ExpectedFloorChange(direction: .down, floors: 2)])
+    }
+
+    func testStairsUpOneFloor() throws {
+        let map = try TestSupport.campusMap()
+        let route = try RoutePlanner(map: map).route(from: "east-entrance", to: "room-205").get()
+        let changes = RouteGuidance(route: route).steps.compactMap(\.floorChange)
+        XCTAssertEqual(changes, [ExpectedFloorChange(direction: .up, floors: 1)])
     }
 
     func testFloorPhrasesAreInTheVoiceCatalog() throws {
-        let catalog = Set(SpokenPhrases.all(in: try TestSupport.demoMap()))
-        XCTAssertTrue(catalog.contains("Floor change sensed: you went up 1 floor."))
-        XCTAssertTrue(catalog.contains("Floor change sensed: you went down 1 floor."))
+        let catalog = Set(SpokenPhrases.all(in: try TestSupport.campusMap()))
+        for direction in ["up", "down"] {
+            XCTAssertTrue(catalog.contains("Floor change sensed: you went \(direction) 1 floor."))
+            XCTAssertTrue(catalog.contains("Floor change sensed: you went \(direction) 2 floors."))
+        }
         XCTAssertTrue(catalog.contains(SpokenPhrases.floorChangeWrongDirection))
         XCTAssertTrue(catalog.contains(SpokenPhrases.floorChangeWrongCount))
     }

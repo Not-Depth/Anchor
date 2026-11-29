@@ -1,3 +1,6 @@
+export const FLOOR_PLAN_WARNING =
+  'Drafted from floor plans and not yet checked on site. Doors may be locked or closed, and rooms may have changed.';
+
 export function planRoute(map, startID, destinationID) {
   const byID = new Map(map.landmarks.map((landmark) => [landmark.id, landmark]));
   if (!byID.has(startID) || !byID.has(destinationID))
@@ -39,6 +42,9 @@ export function planRoute(map, startID, destinationID) {
       frontier.delete(current);
       if (current === destinationID) break;
       settled.add(current);
+      // Routes never pass through a room (classroom, lecture hall, restroom): a room can
+      // only be where the route starts or ends. Matches RoutePlanner.swift.
+      if (current !== startID && byID.get(current).kind === 'room') continue;
       for (const edge of outgoing.get(current)) {
         if (settled.has(edge.to)) continue;
         const unavailable = edge.connection.availability === 'unavailable';
@@ -98,14 +104,21 @@ export function planRoute(map, startID, destinationID) {
     to: byID.get(edge.to),
     instruction: edge.connection.instructions[edge.reversed ? 'reverse' : 'forward'],
   }));
-  const warnings = legs.flatMap(({ connection: c }) => [
-    ...(c.availability === 'unknown' ? [`${c.name}: current availability is not confirmed.`] : []),
-    ...(c.verification.status === 'unverified'
-      ? [`${c.name}: details have not been verified on site.`]
-      : []),
-  ]);
+  // Floor-plan data gets one general warning rather than one per leg (as in Route.swift).
+  const warnings =
+    map.dataStatus === 'floor_plan_unverified'
+      ? [FLOOR_PLAN_WARNING]
+      : legs.flatMap(({ connection: c }) => [
+          ...(c.availability === 'unknown'
+            ? [`${c.name}: current availability is not confirmed.`]
+            : []),
+          ...(c.verification.status === 'unverified'
+            ? [`${c.name}: details have not been verified on site.`]
+            : []),
+        ]);
   return {
     ok: true,
+    mapDataStatus: map.dataStatus,
     start: byID.get(startID),
     destination: byID.get(destinationID),
     legs,

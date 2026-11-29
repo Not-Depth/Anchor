@@ -19,14 +19,24 @@ struct GuidanceView: View {
 
     private var step: GuidanceStep { guidance.current }
 
+    /// A short reminder of where the route's data comes from, unless it was verified on site.
+    private var dataLabel: String? {
+        if guidance.route.usesSimulatedData { return "Fictional demo route" }
+        switch guidance.route.mapDataStatus {
+        case .floorPlanUnverified: return "Route drafted from floor plans"
+        case .surveyedUnverified: return "Route not yet verified on site"
+        case .fictionalDemo, .surveyedVerified: return nil
+        }
+    }
+
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    if guidance.route.usesSimulatedData {
+                    if let label = dataLabel {
                         // Orange is used only for the icon; orange text would fail contrast.
                         Label {
-                            Text("Fictional demo route")
+                            Text(label)
                         } icon: {
                             Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                         }

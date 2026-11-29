@@ -2,7 +2,7 @@ import Foundation
 
 // MARK: - Map file model
 //
-// These types mirror `Resources/demo_map.json` one-to-one, so Swift's synthesized
+// These types mirror `Resources/campus_map.json` one-to-one, so Swift's synthesized
 // Codable conformance can load the file without any custom decoding code.
 //
 // Everything in Core/ uses Foundation only (no SwiftUI, UIKit or ARKit), so it can be
@@ -12,10 +12,38 @@ import Foundation
 enum MapDataStatus: String, Codable, Equatable {
     /// Invented for demonstration. Does not describe any real building.
     case fictionalDemo = "fictional_demo"
+    /// Traced from a real building's floor plans, not yet checked on site. Lengths are
+    /// estimates measured on the plans.
+    case floorPlanUnverified = "floor_plan_unverified"
     /// Collected on site, not yet independently checked.
     case surveyedUnverified = "surveyed_unverified"
     /// Collected on site and independently checked.
     case surveyedVerified = "surveyed_verified"
+
+    /// Shown in banners and Settings.
+    var displayName: String {
+        switch self {
+        case .fictionalDemo: "Fictional demo data"
+        case .floorPlanUnverified: "Drafted from floor plans"
+        case .surveyedUnverified: "Surveyed data, not yet verified"
+        case .surveyedVerified: "Surveyed and verified data"
+        }
+    }
+
+    /// How lengths in this map were obtained, shown next to every distance.
+    /// `nil` when lengths were measured on site.
+    var lengthNote: String? {
+        switch self {
+        case .fictionalDemo: "simulated"
+        case .floorPlanUnverified: "estimated from floor plan"
+        case .surveyedUnverified, .surveyedVerified: nil
+        }
+    }
+
+    /// True until someone has checked the data on site.
+    var needsOnSiteCheck: Bool {
+        self != .surveyedVerified
+    }
 }
 
 struct CampusMap: Codable, Equatable {
@@ -43,7 +71,16 @@ enum LandmarkKind: String, Codable, Equatable {
     case junction
     case stairLanding = "stair_landing"
     case elevatorLobby = "elevator_lobby"
+    /// A lounge, seating area or lobby that people walk through.
+    case openArea = "open_area"
+    /// A room behind a door (classroom, lecture hall, restroom, office). Routes never pass
+    /// through a room: it can only be where a route starts or ends.
     case room
+
+    /// Whether a route may pass through this landmark on the way somewhere else.
+    var allowsPassingThrough: Bool {
+        self != .room
+    }
 }
 
 /// A place a person can confirm they have reached.

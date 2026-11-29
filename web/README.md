@@ -2,18 +2,18 @@
 
 A browser version of Anchor, campus navigation for blind and low-vision students, for teammates on Windows, macOS, and Linux. It runs locally without Xcode, Docker, an account, API keys, or a backend. The application itself has **no third-party runtime dependencies**.
 
-The map is **fictional demo data**, not Davis Hall or any real building. Do not use it for real navigation. Nearby is a **manual simulation**, not a camera or obstacle detector.
+The map is **drafted from UB's 2014 Davis Hall floor plans (floors 1–3, public areas) and has not been checked on site**. Distances are estimates from the plans. Do not rely on it for real navigation until each route has been walked. Nearby is a **manual simulation**, not a camera or obstacle detector.
 
 ## What is shared and what needs two updates
 
 **Changing Swift does not automatically change this web app.** This is a separate JavaScript implementation, not an iPhone emulator, SwiftUI renderer, or automatic test of the native app.
 
-| Change                                                                                                   | Appears in both versions automatically? | Required work                                                                                      |
-| -------------------------------------------------------------------------------------------------------- | --------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| Landmarks, connections, authored directions, or distances in `UBAccessNavigator/Resources/demo_map.json` | Both versions read the same source file | Refresh the local web page; rebuild static web exports and the native app to include updated data. |
-| SwiftUI screens, layout, labels, or navigation                                                           | No                                      | Update the corresponding HTML/CSS/JavaScript if the web counterpart should match.                  |
-| Swift routing, guidance, or alert logic                                                                  | No                                      | Port the behavior and update tests in both implementations.                                        |
-| ARKit, camera, native speech, haptics, or VoiceOver integration                                          | No                                      | Test the actual native app on supported Apple hardware. Browser simulation cannot validate these.  |
+| Change                                                                                                     | Appears in both versions automatically? | Required work                                                                                      |
+| ---------------------------------------------------------------------------------------------------------- | --------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| Landmarks, connections, authored directions, or distances in `UBAccessNavigator/Resources/campus_map.json` | Both versions read the same source file | Refresh the local web page; rebuild static web exports and the native app to include updated data. |
+| SwiftUI screens, layout, labels, or navigation                                                             | No                                      | Update the corresponding HTML/CSS/JavaScript if the web counterpart should match.                  |
+| Swift routing, guidance, or alert logic                                                                    | No                                      | Port the behavior and update tests in both implementations.                                        |
+| ARKit, camera, native speech, haptics, or VoiceOver integration                                            | No                                      | Test the actual native app on supported Apple hardware. Browser simulation cannot validate these.  |
 
 The browser companion is useful for reviewing shared map content, demonstrating navigation flows without a Mac, and collecting interface feedback. It does **not** prove that a Swift change works. Keeping two implementations adds maintenance work, and is worthwhile only if the team wants the browser demo as a separate deliverable.
 
@@ -79,16 +79,16 @@ Then open http://127.0.0.1:5174. The server binds only to your own laptop. Doubl
 
 ## What you can test
 
-| Feature              | Web behavior                                                                                      |
-| -------------------- | ------------------------------------------------------------------------------------------------- |
-| Routes               | Dijkstra routing, one-way connections, authored forward/reverse directions                        |
-| Closed connections   | Never used; if every route needs one, the app names it instead of offering a route                |
-| Unknown availability | Allowed with an explicit "Before you go" warning                                                  |
-| Guidance             | Confirm the starting point and each landmark; go back, repeat speech, or end guidance             |
-| Map                  | Decorative floor schematic; every connection and floor change is described in route text          |
-| Settings             | Independent preferences stored in this browser, with a session-only fallback if storage is denied |
-| Spoken directions    | The recorded Anchor voice (the iPhone app's clips) or browser speech; off by default              |
-| Nearby               | Slider-controlled readings, "Warning" / "Back up" alerts, lost-reading simulation, hysteresis     |
+| Feature              | Web behavior                                                                                                                                                 |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Routes               | Dijkstra routing, one-way connections, authored forward/reverse directions                                                                                   |
+| Closed connections   | Never used; if every route needs one, the app names it instead of offering a route                                                                           |
+| Unknown availability | Allowed with an explicit "Before you go" warning                                                                                                             |
+| Guidance             | Confirm the starting point and each landmark; go back, repeat speech, or end guidance                                                                        |
+| Map                  | Decorative floor schematic; every connection and floor change is described in route text                                                                     |
+| Settings             | Independent preferences stored in this browser, with a session-only fallback if storage is denied                                                            |
+| Spoken directions    | The recorded Anchor voice (the iPhone app's clips) or browser speech; off by default. Davis Hall route phrases have no clips yet, so they use browser speech |
+| Nearby               | Slider-controlled readings, "Warning" / "Back up" alerts, lost-reading simulation, hysteresis                                                                |
 
 The app never requests a camera or location permission. Browser vibration is usually unavailable on laptops; the UI reports support. Browser speech depends on the operating system and installed voices; some voices may use an online service. All essential instructions remain visible as text.
 
@@ -96,11 +96,11 @@ The simulation stops when you leave Nearby, collapse its controls, or hide the b
 
 ## Demo scenarios
 
-1. North Plaza -> Room 201: front steps and Stairwell A; 6 connections, 35 m of recorded simulated length, plus 1 connection (the stairs) whose length is unrecorded.
+1. North entrance (C100B) -> Classroom 301 (the "Show route" demo button): one elevator ride from Floor 1 straight to Floor 3; 7 connections, 59 m estimated from the floor plan, plus 1 connection (the elevator) with no length.
 2. Start guidance on that route: confirm each landmark, check the arrival cues, then try Previous step, Repeat and End route.
-3. Room 201 -> Room 105 uses the authored reverse directions ("Go down the stairs to Floor 1…").
-4. North Plaza -> Annex reading room: the route includes a warning that the skybridge's availability is not confirmed.
-5. Room 105 -> North Plaza uses the exit-only door; the reverse trip does not.
+3. Classroom 301 -> North entrance uses the authored reverse directions ("…select Floor 1.").
+4. East entrance (C100) -> Classroom 205 walks along the outside of the Davis 101 lecture hall, never through it, then up stairway S103.
+5. Any route shows one "Before you go" warning: drafted from floor plans and not yet checked on site.
 6. Nearby -> Try simulated readings -> Start simulation: move below 1 m, enable lost readings, then restore them. Enable optional audio in Settings. These are synthetic readings, not measurements.
 
 ## Project structure
@@ -134,7 +134,7 @@ web/
 
 ## Shared data and native parity
 
-`../UBAccessNavigator/Resources/demo_map.json` is the single editable map. The development server serves it at `/data/demo_map.json`; the build copies it into `dist/data/`. Do not edit generated copies in `dist`.
+`../UBAccessNavigator/Resources/campus_map.json` is the single editable map. The development server serves it at `/data/campus_map.json`; the build copies it into `dist/data/`. Do not edit generated copies in `dist`.
 
 The shared map matches the original archive in repository history. It is reused unchanged; no building data or directions were invented for the web version.
 

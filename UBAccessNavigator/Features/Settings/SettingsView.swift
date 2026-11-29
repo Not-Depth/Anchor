@@ -67,7 +67,7 @@ struct SettingsView: View {
                 if let map = model.map {
                     Section("Map data") {
                         LabeledContent("Map", value: map.name)
-                        LabeledContent("Status", value: map.isFictional ? "Fictional demo data" : map.dataStatus.rawValue)
+                        LabeledContent("Status", value: map.dataStatus.displayName)
                         Text(map.disclaimer)
                             .font(.footnote)
                             .foregroundStyle(.secondary)

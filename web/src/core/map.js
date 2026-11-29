@@ -1,3 +1,30 @@
+// Mirrors MapDataStatus in CampusMap.swift.
+const DATA_STATUS = {
+  fictional_demo: {
+    name: 'Fictional demo data',
+    lengthNote: 'simulated',
+    route: 'Fictional demo route',
+  },
+  floor_plan_unverified: {
+    name: 'Drafted from floor plans',
+    lengthNote: 'estimated from floor plan',
+    route: 'Route drafted from floor plans',
+  },
+  surveyed_unverified: {
+    name: 'Surveyed data, not yet verified',
+    lengthNote: null,
+    route: 'Route not yet verified on site',
+  },
+  surveyed_verified: { name: 'Surveyed and verified data', lengthNote: null, route: null },
+};
+/** How the data status is shown, e.g. "Drafted from floor plans". */
+export const dataStatusName = (status) => DATA_STATUS[status]?.name ?? 'Unknown data';
+/** Added after lengths, e.g. "estimated from floor plan"; null for surveyed data. */
+export const lengthNote = (status) => DATA_STATUS[status]?.lengthNote ?? null;
+/** The reminder shown during guidance; null once the data was verified on site. */
+export const routeDataLabel = (status) => DATA_STATUS[status]?.route ?? null;
+export const needsOnSiteCheck = (status) => status !== 'surveyed_verified';
+
 const nonempty = (value) => typeof value === 'string' && value.trim().length > 0;
 const positive = (value) => Number.isFinite(value) && value > 0;
 
@@ -10,7 +37,7 @@ export function validateMap(map) {
   for (const key of ['id', 'name', 'disclaimer']) {
     if (!nonempty(map[key])) errors.push(`Map needs ${key}.`);
   }
-  if (!['fictional_demo', 'surveyed_unverified', 'surveyed_verified'].includes(map.dataStatus)) {
+  if (!Object.hasOwn(DATA_STATUS, map.dataStatus)) {
     errors.push('Unknown map data status.');
   }
   for (const key of ['floors', 'landmarks', 'connections']) {

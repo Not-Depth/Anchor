@@ -5,6 +5,9 @@ import Foundation
 /// Rules that are never relaxed when building a route:
 /// - Connections marked `unavailable` are excluded.
 /// - One-way connections are only traveled `from -> to`.
+/// - Routes never pass through a room (classroom, lecture hall, restroom...): a room can
+///   only be the start or the destination. Walking through a lecture hall in session to
+///   save a few meters is not a route anyone should be given.
 ///
 /// The relaxed search in `diagnoseFailure` is only used to *explain* a failure.
 /// Its route is never returned to the person.
@@ -31,6 +34,8 @@ struct RoutePlanner {
     private static let diagnosisPenalty = 1_000_000.0
 
     private let outgoing: [String: [Edge]]
+    /// Landmarks a route may not pass through (rooms).
+    private let noPassThrough: Set<String>
 
     init(map: CampusMap) {
         self.map = map
@@ -46,6 +51,7 @@ struct RoutePlanner {
             }
         }
         self.outgoing = adjacency
+        self.noPassThrough = Set(map.landmarks.filter { !$0.kind.allowsPassingThrough }.map(\.id))
     }
 
     func route(from startID: String, to destinationID: String) -> Result<Route, RouteFailure> {
@@ -117,6 +123,8 @@ struct RoutePlanner {
             frontier.remove(current)
             if current == goal { break }
             settled.insert(current)
+            // A room can be left only at the start of the route.
+            if current != start && noPassThrough.contains(current) { continue }
 
             for edge in outgoing[current, default: []] {
                 guard !settled.contains(edge.to),

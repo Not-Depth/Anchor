@@ -2,9 +2,9 @@ name: Web app checks
 
 on:
   push:
-    paths: ['web/**', 'UBAccessNavigator/Resources/demo_map.json', '.github/workflows/web.yml']
+    paths: ['web/**', 'UBAccessNavigator/Resources/campus_map.json', '.github/workflows/web.yml']
   pull_request:
-    paths: ['web/**', 'UBAccessNavigator/Resources/demo_map.json', '.github/workflows/web.yml']
+    paths: ['web/**', 'UBAccessNavigator/Resources/campus_map.json', '.github/workflows/web.yml']
 
 permissions:
   contents: read
