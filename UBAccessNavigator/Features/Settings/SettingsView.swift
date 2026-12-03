@@ -80,6 +80,17 @@ struct SettingsView: View {
                     Text("When guidance starts, the LiDAR camera turns on and Anchor says so. It then warns about things in your path, as in Nearby's “Things in my path”. Warnings are spoken when Speak directions is on, and always vibrate. Needs an iPhone with LiDAR.")
                 }
 
+                Section {
+                    Toggle("Simulated walk", isOn: $settings.demoWalk)
+                    if settings.demoWalk {
+                        Toggle("Include a wrong turn", isOn: $settings.demoWalkDetour)
+                    }
+                } header: {
+                    Text("Demo")
+                } footer: {
+                    Text("For demos only. Outdoor guidance from My location follows a scripted walk that starts on the walkway west of Davis Hall, instead of using GPS. With a wrong turn, the walk strays about 12 m off the path once so you can hear Anchor recalculate. Turn this off for real use.")
+                }
+
                 if let map = model.map {
                     Section("Map data") {
                         LabeledContent("Map", value: map.name)

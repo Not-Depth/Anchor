@@ -56,6 +56,28 @@ final class AppModel {
         return RoutePlanner(map: map).route(from: request.startID, to: request.destinationID)
     }
 
+    /// Outdoor guidance to a place on the indoor map: straight to the entrance if it is
+    /// one, otherwise to whichever Davis Hall entrance makes the shorter total walk, with
+    /// indoor guidance continuing from there. Nil if the place can't be reached.
+    func outdoorPlan(to destinationID: String, graph: CampusGraph = .davisDemo) -> OutdoorPlan? {
+        guard let map, let place = map.landmark(withID: destinationID) else { return nil }
+        if let entrance = graph.destinations.first(where: { $0.indoorLandmarkID == destinationID }) {
+            return OutdoorPlan(candidates: [entrance], destinationName: entrance.name)
+        }
+        var candidates: [CampusGraph.Destination] = []
+        var indoorLength: [String: Double] = [:]
+        for entrance in graph.destinations {
+            guard let entranceID = entrance.indoorLandmarkID,
+                  case .success(let route) = RoutePlanner(map: map).route(from: entranceID, to: destinationID)
+            else { continue }
+            candidates.append(entrance)
+            indoorLength[entrance.nodeID] = route.recordedLengthMeters
+        }
+        guard !candidates.isEmpty else { return nil }
+        return OutdoorPlan(candidates: candidates, extraCost: indoorLength,
+                           indoorDestinationID: destinationID, destinationName: place.name)
+    }
+
     /// Speaks only if the person has spoken directions turned on.
     func speakDirection(_ text: String, recordedVoice: Bool = true) {
         speakDirection([text], recordedVoice: recordedVoice)
