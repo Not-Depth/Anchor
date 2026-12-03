@@ -51,7 +51,7 @@ struct LaunchAnimationView: View {
                     .font(.system(size: 40, weight: .bold, design: .rounded))
                     .foregroundStyle(AnchorBrand.navy)
                     .opacity(showTitle ? 1 : 0)
-                .offset(y: showTitle ? 0 : 12)
+                    .offset(y: showTitle ? 0 : 12)
             }
             .scaleEffect(leaving ? 1.08 : 1)
         }
