@@ -52,7 +52,7 @@ struct OutdoorGuidanceView: View {
 
                     if permission.status == .denied, session?.usingDemoWalk != true {
                         deniedSection
-                    } else if permission.reducedAccuracy {
+                    } else if permission.reducedAccuracy, session?.usingDemoWalk != true {
                         Label("Precise Location is off for Anchor, so directions may be wrong. Turn it on in Settings › Anchor › Location.",
                               systemImage: "location.slash")
                             .font(.subheadline)
@@ -101,6 +101,7 @@ struct OutdoorGuidanceView: View {
         // Ending indoor guidance ends the whole trip.
         .fullScreenCover(item: $indoorGuidance, onDismiss: {
             session?.stop()
+            UIApplication.shared.isIdleTimerDisabled = false
             dismiss()
         }) { guidance in
             GuidanceView(guidance: guidance)
@@ -204,6 +205,11 @@ struct OutdoorGuidanceView: View {
         if plan.indoorDestinationID != nil {
             session.arrivalFollowUp = "Tap Continue inside for directions to \(plan.destinationName)."
         }
+        if !isDemo, permission.reducedAccuracy {
+            session.openingNote = "Precise Location is off for Anchor, so directions may be wrong."
+        }
+        // Location updates stop when the screen locks, so keep it on during guidance.
+        UIApplication.shared.isIdleTimerDisabled = true
         session.start(candidates: plan.candidates, extraCost: plan.extraCost, provider: provider, isDemo: isDemo)
         self.session = session
         instructionFocused = true
@@ -219,6 +225,7 @@ struct OutdoorGuidanceView: View {
 
     private func end() {
         session?.stop()
+        UIApplication.shared.isIdleTimerDisabled = false
         model.speech.stop()
         dismiss()
     }

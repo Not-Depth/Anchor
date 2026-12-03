@@ -28,6 +28,8 @@ final class NavigationSession {
     private(set) var destination: CampusGraph.Destination?
     /// True while positions come from the scripted demo walk instead of GPS.
     private(set) var usingDemoWalk = false
+    /// Said when guidance starts, before "Finding your position."
+    var openingNote: String?
     /// Said right after "You've arrived at …", e.g. how to continue inside.
     var arrivalFollowUp: String?
     /// Said right after "You're at Davis Hall. Outdoor directions are paused."
@@ -59,9 +61,11 @@ final class NavigationSession {
         usingDemoWalk = isDemo
         tracker.reset()
         var navigator = OutdoorNavigator(graph: graph, candidates: candidates, extraCost: extraCost)
-        let opening = navigator.start(now: now)
+        var opening = navigator.start(now: now)
+        if let openingNote { opening.insert(openingNote, at: 0) }
         // Never let a scripted walk pass for real GPS.
-        say(isDemo ? ["Demo walk, not real GPS."] + opening : opening)
+        if isDemo { opening.insert("Demo walk, not real GPS.", at: 0) }
+        say(opening)
         self.navigator = navigator
         sync()
         if !isDemo {
