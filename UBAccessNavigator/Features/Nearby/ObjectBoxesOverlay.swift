@@ -1,25 +1,21 @@
 import SwiftUI
 
-/// A box around something LiDAR or Vision found, in camera-view points.
-struct ObjectBox: Identifiable, Equatable {
-    /// Stays the same while the object is followed, so the box moves instead of popping.
-    var id: Int
-    /// e.g. "Pole · 1.8 m"
-    var label: String
-    var rect: CGRect
-    /// In the walking path (or a person about to cross it).
-    var highlighted: Bool
-}
-
 /// Draws labeled boxes over the camera, like hit boxes in a game: orange for things in
-/// your path, cyan for everything else nearby. Visual only; warnings are spoken.
+/// your path, cyan for everything else nearby. People also get their stick figure drawn
+/// on them, and no other box is ever drawn over a person. Visual only; warnings are spoken.
 struct ObjectBoxesOverlay: View {
     let boxes: [ObjectBox]
 
     var body: some View {
         ZStack(alignment: .topLeading) {
+            // Stick figures first, so boxes and labels stay on top.
+            ForEach(boxes.filter(\.isPerson)) { box in
+                stickFigure(box)
+                    .stroke(color(for: box), style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
+                    .shadow(color: .black.opacity(0.6), radius: 2)
+            }
             ForEach(boxes) { box in
-                let color = box.highlighted ? Color.orange : AnchorBrand.cyan
+                let color = color(for: box)
                 RoundedRectangle(cornerRadius: 6)
                     .stroke(color, lineWidth: 3)
                     .shadow(color: .black.opacity(0.6), radius: 2)
@@ -42,5 +38,22 @@ struct ObjectBoxesOverlay: View {
         .animation(.linear(duration: 0.15), value: boxes)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+
+    private func color(for box: ObjectBox) -> Color {
+        box.highlighted ? Color.orange : AnchorBrand.cyan
+    }
+
+    /// The bones and head of a person's stick figure, in the overlay's coordinates.
+    private func stickFigure(_ box: ObjectBox) -> Path {
+        var path = Path()
+        for bone in box.bones {
+            path.move(to: bone.from)
+            path.addLine(to: bone.to)
+        }
+        if let head = box.head {
+            path.addEllipse(in: head)
+        }
+        return path
     }
 }
