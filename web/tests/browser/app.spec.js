@@ -109,11 +109,16 @@ test('settings persist independently and no step-free controls remain', async ({
   await expect(page.getByRole('switch', { name: /step-free/i })).toHaveCount(0);
   await expect(page.getByRole('switch', { name: /elevator outage/i })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'About Anchor', exact: true })).toBeVisible();
+  // Nearby alerts start on; each switch is saved on its own.
+  await expect(page.getByRole('switch', { name: 'Audio alerts', exact: true })).toBeChecked();
+  await expect(page.getByRole('switch', { name: 'Haptic alerts', exact: true })).toBeChecked();
   await page.getByRole('switch', { name: 'Speak directions', exact: true }).check();
+  await page.getByRole('switch', { name: 'Audio alerts', exact: true }).uncheck();
   await page.reload();
   await page.getByRole('link', { name: 'Settings', exact: true }).click();
   await expect(page.getByRole('switch', { name: 'Speak directions', exact: true })).toBeChecked();
   await expect(page.getByRole('switch', { name: 'Audio alerts', exact: true })).not.toBeChecked();
+  await expect(page.getByRole('switch', { name: 'Haptic alerts', exact: true })).toBeChecked();
 });
 
 test('the floor-plan warning appears once in the native summary layout', async ({ page }) => {

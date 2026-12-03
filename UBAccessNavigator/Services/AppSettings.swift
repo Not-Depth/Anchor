@@ -99,8 +99,9 @@ final class AppSettings {
         // Values used until the person changes a setting.
         defaults.register(defaults: [
             Key.spokenDirections: true,
-            Key.nearbyAudioAlerts: false,
-            Key.nearbyHapticAlerts: false,
+            // Nearby warnings speak and vibrate unless the person turns them off.
+            Key.nearbyAudioAlerts: true,
+            Key.nearbyHapticAlerts: true,
             Key.nearbyAlertDistance: ProximityAlertPolicy.defaultAlertDistance,
             Key.nearbyAlertMode: NearbyAlertMode.path.rawValue,
             Key.cameraDuringRoutes: true,
