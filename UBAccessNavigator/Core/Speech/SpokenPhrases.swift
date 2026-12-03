@@ -80,7 +80,7 @@ public enum SpokenPhrases {
         let guidance = RouteGuidance(route: route)
         var phrases = [guidance.introText]
         for step in guidance.steps {
-            phrases.append(step.spokenText)
+            phrases.append(contentsOf: step.spokenPhrases)
             if let change = step.floorChange {
                 phrases.append(floorChangeConfirmed(change))
             }
