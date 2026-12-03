@@ -260,16 +260,16 @@ struct NearbyView: View {
     // MARK: Path mode
 
     private func pathBanner(_ alert: PathAlertPolicy.Alert, distance: Double) -> some View {
-        let close = PathAlertPolicy.spokenDistance(distance) == nil
+        let style = PathAlertStyle(alert, distance: distance)
         return HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Image(systemName: close ? "exclamationmark.octagon.fill" : "exclamationmark.triangle.fill")
+            Image(systemName: style.icon)
             Text(SpokenPhrases.pathAlert(alert))
-                .font(close ? Font.title2.weight(.heavy) : Font.headline)
+                .font(style.urgent ? Font.title2.weight(.heavy) : Font.headline)
             Spacer(minLength: 0)
         }
         .foregroundStyle(.black)
         .padding(16)
-        .background(close ? Color.red : Color.orange, in: RoundedRectangle(cornerRadius: 20))
+        .background(style.color, in: RoundedRectangle(cornerRadius: 20))
         .accessibilityElement(children: .combine)
     }
 
@@ -322,6 +322,9 @@ struct NearbyView: View {
         }
         if snapshot.peopleTracked > 0 {
             detail += snapshot.peopleTracked == 1 ? " Following 1 person." : " Following \(snapshot.peopleTracked) people."
+        }
+        if let movement = snapshot.personThreat?.movement {
+            detail += " Nearest: \(movement.boxLabel.lowercased())."
         }
         if !snapshot.floorKnown {
             detail += " Point a little lower to find the floor."
@@ -409,5 +412,32 @@ struct NearbyView: View {
                 .frame(maxWidth: .infinity, minHeight: 50)
         }
         .buttonStyle(.borderedProminent)
+    }
+}
+
+/// How a path warning looks. Red: stop (right in front, or someone walking straight at
+/// you). Orange: something ahead. Cyan: someone passing by, keep going.
+struct PathAlertStyle {
+    var icon: String
+    var color: Color
+    var urgent: Bool
+
+    init(_ alert: PathAlertPolicy.Alert, distance: Double) {
+        let style: (String, Color, Bool)
+        switch alert {
+        case .person(.headOn):
+            style = ("exclamationmark.octagon.fill", Color.red, true)
+        case .person(.passing(let side)):
+            style = (side == .left ? "arrow.left.circle.fill" : "arrow.right.circle.fill", AnchorBrand.cyan, false)
+        default:
+            if PathAlertPolicy.spokenDistance(distance) == nil {
+                style = ("exclamationmark.octagon.fill", Color.red, true)
+            } else {
+                style = ("exclamationmark.triangle.fill", Color.orange, false)
+            }
+        }
+        icon = style.0
+        color = style.1
+        urgent = style.2
     }
 }

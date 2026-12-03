@@ -247,7 +247,7 @@ final class DepthFrameDelegate: NSObject, ARSessionDelegate {
             }
             boxes.append(ObjectBox(
                 id: -(person?.id ?? 1000 + index),
-                label: person.map { "Person · \(String(format: "%.1f", $0.distance)) m" } ?? "Person",
+                label: person.map { "\($0.movement?.boxLabel ?? "Person") · \(String(format: "%.1f", $0.distance)) m" } ?? "Person",
                 rect: rect,
                 highlighted: person?.inPath ?? false,
                 isPerson: true,
