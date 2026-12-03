@@ -1,6 +1,9 @@
 import SwiftUI
 
 /// Step-by-step guidance. Moves forward only when the person confirms a landmark.
+///
+/// If "Obstacle camera during routes" is on and the iPhone has LiDAR, the camera turns on
+/// when guidance starts and warns about things in the walking path, as in Nearby.
 struct GuidanceView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -18,6 +21,10 @@ struct GuidanceView: View {
     }
 
     private var step: GuidanceStep { guidance.current }
+
+    /// One voice for the whole route: the recorded Anchor voice if every phrase on this
+    /// route has a clip, otherwise the iPhone voice throughout.
+    private var recordedVoice: Bool { model.routeHasRecordedVoice(guidance.route) }
 
     /// A short reminder of where the route's data comes from, unless it was verified on site.
     private var dataLabel: String? {
@@ -43,6 +50,7 @@ struct GuidanceView: View {
                         .font(.subheadline.weight(.semibold))
                     }
 
+                    cameraPanel
                     currentStepSection
                     primaryButton
                     secondaryControls
@@ -71,8 +79,11 @@ struct GuidanceView: View {
             default: nil
             }
         }
-        .onAppear {
-            announceCurrentStep(intro: guidance.introText)
+        .task {
+            // Turn the obstacle camera on first (the first time, iOS asks for camera
+            // access), then speak the route intro, saying the camera is on if it is.
+            let cameraOn = await startCamera()
+            announceCurrentStep(intro: guidance.introText, cameraOn: cameraOn)
             updateFloorTracking()
         }
         .onChange(of: guidance.currentIndex) {
@@ -85,7 +96,67 @@ struct GuidanceView: View {
         .onDisappear {
             model.speech.stop()
             model.floorTracker.stop()
+            if model.nearby.context == .guidance { model.nearby.stop() }
         }
+    }
+
+    // MARK: Obstacle camera
+
+    /// Starts the obstacle camera for this route if it's on in Settings and the iPhone has
+    /// LiDAR. Returns whether it is running.
+    private func startCamera() async -> Bool {
+        let nearby = model.nearby
+        guard model.settings.cameraDuringRoutes, nearby.isSupported else { return false }
+        nearby.alertsUseRecordedVoice = recordedVoice
+        await nearby.start(for: .guidance)
+        return nearby.state == .running
+    }
+
+    /// The live camera with the current warning, above the step. Hidden from VoiceOver:
+    /// warnings are spoken (as VoiceOver announcements when VoiceOver is on).
+    @ViewBuilder
+    private var cameraPanel: some View {
+        let nearby = model.nearby
+        if model.settings.cameraDuringRoutes, nearby.context == .guidance {
+            switch nearby.state {
+            case .running, .interrupted:
+                VStack(alignment: .leading, spacing: 8) {
+                    Label("Camera on: warns about obstacles in your path", systemImage: "camera.fill")
+                        .font(.subheadline.weight(.semibold))
+                    #if !targetEnvironment(simulator)
+                    ZStack(alignment: .bottom) {
+                        DepthCameraView { session in nearby.sessionReady(session) }
+                            .accessibilityHidden(true)
+                        if nearby.state == .interrupted {
+                            cameraStrip("Camera paused by the system", color: Color.gray)
+                        } else if let warning = nearby.currentPathWarning {
+                            cameraStrip(SpokenPhrases.pathAlert(warning.alert),
+                                        color: PathAlertPolicy.spokenDistance(warning.distance) == nil ? Color.red : Color.orange)
+                        }
+                    }
+                    .frame(height: 200)
+                    .clipShape(RoundedRectangle(cornerRadius: 16))
+                    #endif
+                }
+            case .permissionDenied:
+                Label("Camera off: allow camera access for Anchor in the Settings app to get obstacle warnings.",
+                      systemImage: "camera.badge.ellipsis")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            default:
+                EmptyView()
+            }
+        }
+    }
+
+    private func cameraStrip(_ text: String, color: Color) -> some View {
+        Text(text)
+            .font(.headline)
+            .foregroundStyle(.black)
+            .padding(10)
+            .frame(maxWidth: .infinity)
+            .background(color)
+            .accessibilityHidden(true)  // already spoken
     }
 
     // MARK: Floor check
@@ -118,7 +189,7 @@ struct GuidanceView: View {
         if voiceOverOn {
             AccessibilityNotification.Announcement(text).post()
         } else if !speechPaused {
-            model.speakDirection(text)
+            model.speakDirection(text, recordedVoice: recordedVoice)
         }
     }
 
@@ -152,12 +223,15 @@ struct GuidanceView: View {
     /// With VoiceOver on, moving focus to the instruction makes VoiceOver read it, so we
     /// don't also speak it (that would be two voices at once). Without VoiceOver, the
     /// app's voice reads it if spoken directions are on and not paused. The intro and the
-    /// step are spoken as separate phrases, matching the recorded clips.
-    private func announceCurrentStep(intro: String? = nil) {
+    /// step are spoken as separate phrases, matching the recorded clips. When guidance
+    /// starts with the obstacle camera on, that is said between the intro and the step.
+    private func announceCurrentStep(intro: String? = nil, cameraOn: Bool = false) {
         if voiceOverOn {
+            if cameraOn { AccessibilityNotification.Announcement(SpokenPhrases.cameraOn).post() }
             instructionFocused = true
         } else if !speechPaused {
-            model.speakDirection([intro, step.spokenText].compactMap { $0 })
+            let phrases = [intro, cameraOn ? SpokenPhrases.cameraOn : nil, step.spokenText].compactMap { $0 }
+            model.speakDirection(phrases, recordedVoice: recordedVoice)
         }
     }
 
@@ -236,7 +310,7 @@ struct GuidanceView: View {
 
         if model.settings.spokenDirections {
             Button {
-                model.speech.speak(step.spokenText)
+                model.speech.speak([step.spokenText], recordedVoice: recordedVoice)
             } label: {
                 Label("Repeat", systemImage: "arrow.counterclockwise")
                     .frame(maxWidth: .infinity, minHeight: 44)
@@ -248,7 +322,7 @@ struct GuidanceView: View {
                 if speechPaused {
                     model.speech.stop()
                 } else {
-                    model.speakDirection(step.spokenText)
+                    model.speakDirection(step.spokenText, recordedVoice: recordedVoice)
                 }
             } label: {
                 Label(speechPaused ? "Resume speech" : "Pause speech",

@@ -79,16 +79,16 @@ Then open http://127.0.0.1:5174. The server binds only to your own laptop. Doubl
 
 ## What you can test
 
-| Feature              | Web behavior                                                                                                                                                 |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Routes               | Dijkstra routing, one-way connections, authored forward/reverse directions                                                                                   |
-| Closed connections   | Never used; if every route needs one, the app names it instead of offering a route                                                                           |
-| Unknown availability | Allowed with an explicit "Before you go" warning                                                                                                             |
-| Guidance             | Confirm the starting point and each landmark; go back, repeat speech, or end guidance                                                                        |
-| Map                  | Decorative floor schematic; every connection and floor change is described in route text                                                                     |
-| Settings             | Independent preferences stored in this browser, with a session-only fallback if storage is denied                                                            |
-| Spoken directions    | The recorded Anchor voice (the iPhone app's clips) or browser speech; off by default. Davis Hall route phrases have no clips yet, so they use browser speech |
-| Nearby               | Slider-controlled readings, "Warning" / "Back up" alerts, lost-reading simulation, hysteresis                                                                |
+| Feature              | Web behavior                                                                                                                                                                                    |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Routes               | Dijkstra routing, one-way connections, authored forward/reverse directions                                                                                                                      |
+| Closed connections   | Never used; if every route needs one, the app names it instead of offering a route                                                                                                              |
+| Unknown availability | Allowed with an explicit "Before you go" warning                                                                                                                                                |
+| Guidance             | Confirm the starting point and each landmark; go back, repeat speech, or end guidance                                                                                                           |
+| Map                  | Decorative floor schematic; every connection and floor change is described in route text                                                                                                        |
+| Settings             | Independent preferences stored in this browser, with a session-only fallback if storage is denied                                                                                               |
+| Spoken directions    | The recorded Anchor voice (the iPhone app's clips) or browser speech; off by default. a route uses the recorded voice only if all of it is recorded, otherwise browser speech throughout        |
+| Nearby               | Slider-controlled readings, "Warning" / "Back up" alerts, lost-reading simulation, hysteresis. The iPhone app's path-aware mode ("Things in my path") needs real LiDAR and isn't simulated here |
 
 The app never requests a camera or location permission. Browser vibration is usually unavailable on laptops; the UI reports support. Browser speech depends on the operating system and installed voices; some voices may use an online service. All essential instructions remain visible as text.
 

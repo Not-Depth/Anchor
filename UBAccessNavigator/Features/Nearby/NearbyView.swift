@@ -1,7 +1,8 @@
 import SwiftUI
 import UIKit
 
-/// Nearby tab: experimental LiDAR depth readings from the center of the camera view.
+/// Nearby tab: experimental LiDAR warnings, either about things in the walking path or
+/// about the nearest surface in the center of the camera view (Settings > Warn about).
 struct NearbyView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.scenePhase) private var scenePhase
@@ -13,7 +14,12 @@ struct NearbyView: View {
     private var vm: NearbyViewModel { model.nearby }
 
     /// While depth sensing runs, the camera fills the whole screen, like a camera app.
-    private var cameraActive: Bool { vm.state == .running || vm.state == .interrupted }
+    /// (During route guidance the camera belongs to the guidance screen instead.)
+    private var cameraActive: Bool {
+        (vm.state == .running || vm.state == .interrupted) && vm.context == .nearbyTab
+    }
+
+    private var pathMode: Bool { model.settings.nearbyAlertMode == .path }
 
     var body: some View {
         NavigationStack {
@@ -35,7 +41,7 @@ struct NearbyView: View {
             .toolbar(cameraActive ? .hidden : .automatic, for: .tabBar)
         }
         // Never leave the camera on when the person switches tabs.
-        .onDisappear { vm.stop() }
+        .onDisappear { if vm.context == .nearbyTab { vm.stop() } }
         .onChange(of: scenePhase) { _, phase in
             switch phase {
             case .background: vm.suspend()
@@ -68,15 +74,19 @@ struct NearbyView: View {
             }
 
         case .idle:
-            Text("Point the back camera in the direction you're facing. The app reports how far away surfaces are in the center of the view.")
+            Text(pathMode
+                 ? "Hold the phone in front of you with the back camera pointing the way you walk. Anchor warns about things in your path and people about to cross it."
+                 : "Point the back camera in the direction you're facing. The app reports how far away surfaces are in the center of the view.")
             alertSummary
             largeButton("Start depth sensing", systemImage: "play.fill") {
                 Task { await vm.start() }
             }
 
         case .running, .interrupted:
-            // Shown full screen by `cameraScreen` instead.
-            EmptyView()
+            // Shown full screen by `cameraScreen` instead, unless guidance is using it.
+            if vm.context == .guidance {
+                Text("The camera is in use by route guidance.")
+            }
 
         case .failed(let message):
             messageCard(title: "Depth sensing stopped", message: message, systemImage: "exclamationmark.triangle")
@@ -90,7 +100,7 @@ struct NearbyView: View {
 
     private var experimentalNotice: some View {
         Label {
-            Text("Experimental. Readings are approximate and do not identify objects. They can miss glass, thin poles, overhangs and drop-offs. Keep using your usual mobility aids.")
+            Text("Experimental. Readings are approximate, and any kind of object it names is a rough guess. They can miss glass, thin poles, overhangs and drop-offs. Keep using your usual mobility aids.")
                 .font(.subheadline)
         } icon: {
             Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
@@ -105,8 +115,10 @@ struct NearbyView: View {
             cameraFeed
                 .ignoresSafeArea()
 
-            targetBox
-                .ignoresSafeArea()
+            if !pathMode {
+                targetBox
+                    .ignoresSafeArea()
+            }
 
             VStack(spacing: 12) {
                 topBar
@@ -118,10 +130,17 @@ struct NearbyView: View {
                         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
                     Spacer(minLength: 0)
                 }
-                if let proximity {
-                    warningBanner(distance: proximity.distance, backUp: proximity.backUp)
+                if pathMode {
+                    if let warning = vm.currentPathWarning {
+                        pathBanner(warning.alert, distance: warning.distance)
+                    }
+                    pathCard
+                } else {
+                    if let proximity {
+                        warningBanner(distance: proximity.distance, backUp: proximity.backUp)
+                    }
+                    readingCard
                 }
-                readingCard
                 stopButton
             }
             .padding(.horizontal, 16)
@@ -228,6 +247,78 @@ struct NearbyView: View {
         .accessibilityAddTraits(.updatesFrequently)
     }
 
+    // MARK: Path mode
+
+    private func pathBanner(_ alert: PathAlertPolicy.Alert, distance: Double) -> some View {
+        let close = PathAlertPolicy.spokenDistance(distance) == nil
+        return HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Image(systemName: close ? "exclamationmark.octagon.fill" : "exclamationmark.triangle.fill")
+            Text(SpokenPhrases.pathAlert(alert))
+                .font(close ? Font.title2.weight(.heavy) : Font.headline)
+            Spacer(minLength: 0)
+        }
+        .foregroundStyle(.black)
+        .padding(16)
+        .background(close ? Color.red : Color.orange, in: RoundedRectangle(cornerRadius: 20))
+        .accessibilityElement(children: .combine)
+    }
+
+    private var pathCard: some View {
+        let text = pathText
+        return VStack(alignment: .leading, spacing: 4) {
+            Text("In your path")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.secondary)
+            Text(text.visual)
+                .font(.system(size: readingSize * 0.75, weight: .bold, design: .rounded))
+                .monospacedDigit()
+                .lineLimit(2)
+                .minimumScaleFactor(0.5)
+            Text(text.detail)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+            alertSummary
+                .padding(.top, 4)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(20)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 24))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("In your path")
+        .accessibilityValue("\(text.visual). \(text.detail)")
+        .accessibilityAddTraits(.updatesFrequently)
+    }
+
+    /// Text for the path card: what is ahead, then how the person is moving.
+    private var pathText: (visual: String, detail: String) {
+        if vm.state == .interrupted {
+            return ("—", "The camera is paused. Warnings resume when the system releases it.")
+        }
+        guard let snapshot = vm.currentSnapshot else {
+            return ("—", "Getting ready. Move the phone slowly so it can find its place.")
+        }
+        let visual: String
+        if let hazard = snapshot.hazard {
+            visual = "\(hazard.kind.name) · \(String(format: "%.1f", DistanceText.depthTenths(hazard.distance))) m"
+        } else {
+            visual = "Clear"
+        }
+        var detail: String
+        if snapshot.motion.isWalking {
+            let reach = vm.currentWarningDistance.map { String(format: "%.1f", $0) } ?? "–"
+            detail = "Walking, \(String(format: "%.1f", snapshot.motion.speed)) m/s. Warns within \(reach) m."
+        } else {
+            detail = "Standing still: warnings start when you walk or turn suddenly."
+        }
+        if snapshot.peopleTracked > 0 {
+            detail += snapshot.peopleTracked == 1 ? " Following 1 person." : " Following \(snapshot.peopleTracked) people."
+        }
+        if !snapshot.floorKnown {
+            detail += " Point a little lower to find the floor."
+        }
+        return (visual, detail)
+    }
+
     /// A camera-style round button where the shutter would be.
     private var stopButton: some View {
         Button {
@@ -281,7 +372,9 @@ struct NearbyView: View {
             var kinds: [String] = []
             if settings.nearbyAudioAlerts { kinds.append("audio") }
             if settings.nearbyHapticAlerts { kinds.append("haptic") }
-            text = "Alerts on (\(kinds.joined(separator: " and "))) for surfaces closer than \(String(format: "%.2g", settings.nearbyAlertDistance)) m. Change in Settings."
+            text = settings.nearbyAlertMode == .path
+                ? "Alerts on (\(kinds.joined(separator: " and "))) for things in your path, from \(String(format: "%.2g", settings.nearbyAlertDistance)) m. Change in Settings."
+                : "Alerts on (\(kinds.joined(separator: " and "))) for surfaces closer than \(String(format: "%.2g", settings.nearbyAlertDistance)) m. Change in Settings."
         } else {
             text = "Alerts are off. Turn on audio or haptic alerts in Settings."
         }

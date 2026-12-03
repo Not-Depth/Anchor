@@ -8,12 +8,21 @@ import Foundation
 /// - `routePhrases(in:)`: everything said along routes, which changes whenever the map
 ///   does. Phrases without a clip are spoken by the iPhone voice, and Settings says how
 ///   many there are, so a map edit is never a silent change of voice.
+/// What one route says, from `SpokenPhrases.routeGroups`.
+public struct RoutePhrases {
+    public var startID: String
+    public var destinationID: String
+    public var phrases: [String]
+}
+
 public enum SpokenPhrases {
     static let voiceTest = "This is how route directions will sound."
     static let depthReadingsUnavailable = "Depth readings unavailable. Alerts paused."
     static let depthReadingsRestored = "Depth readings restored."
     static let floorChangeWrongDirection = "Check your floor. Anchor sensed you going the other way."
     static let floorChangeWrongCount = "Check your floor. Anchor sensed a different number of floors."
+    /// Said when guidance starts with the obstacle camera on.
+    static let cameraOn = "Camera is on. Anchor will warn you about obstacles in your path."
 
     /// Floor check result, e.g. "Floor change sensed: you went up 1 floor."
     static func floorChangeConfirmed(_ change: ExpectedFloorChange) -> String {
@@ -46,38 +55,58 @@ public enum SpokenPhrases {
         Array(Set(fixed()).union(routePhrases(in: map))).sorted()
     }
 
-    /// Messages that are the same whatever the map: voice test, nearby alerts, depth and
-    /// floor-check problems. Sorted.
+    /// Messages that are the same whatever the map: voice test, nearby alerts (both
+    /// modes), depth and floor-check problems. Sorted.
     public static func fixed() -> [String] {
         var phrases: Set<String> = [voiceTest, depthReadingsUnavailable, depthReadingsRestored,
-                                    floorChangeWrongDirection, floorChangeWrongCount]
+                                    floorChangeWrongDirection, floorChangeWrongCount, cameraOn]
         for distance in alertDistances() {
             phrases.insert(proximityWarning(atMeters: distance))
         }
+        phrases.formUnion(allPathWarnings())
         return phrases.sorted()
     }
 
     /// Everything said along this map's routes, spoken exactly as GuidanceView speaks it:
     /// route intros, steps and floor-check confirmations. Sorted.
     static func routePhrases(in map: CampusMap) -> [String] {
-        var phrases: Set<String> = []
+        Array(Set(routeGroups(in: map).flatMap(\.phrases))).sorted()
+    }
+
+    /// Everything said along one route, in order and without duplicates. GuidanceView
+    /// uses the recorded voice for a route only if every one of these has a clip, so a
+    /// route never switches voice halfway.
+    static func phrases(for route: Route) -> [String] {
+        let guidance = RouteGuidance(route: route)
+        var phrases = [guidance.introText]
+        for step in guidance.steps {
+            phrases.append(step.spokenText)
+            if let change = step.floorChange {
+                phrases.append(floorChangeConfirmed(change))
+            }
+        }
+        var seen: Set<String> = []
+        return phrases.filter { seen.insert($0).inserted }
+    }
+
+    /// Phrases per start/destination pair, for every route the map has.
+    static func routeGroups(in map: CampusMap) -> [RoutePhrases] {
         let planner = RoutePlanner(map: map)
+        var groups: [RoutePhrases] = []
         for start in map.startLandmarks {
             for destination in map.destinationLandmarks where destination.id != start.id {
                 guard case .success(let route) = planner.route(from: start.id, to: destination.id) else {
                     continue
                 }
-                let guidance = RouteGuidance(route: route)
-                phrases.insert(guidance.introText)
-                for step in guidance.steps {
-                    phrases.insert(step.spokenText)
-                    if let change = step.floorChange {
-                        phrases.insert(floorChangeConfirmed(change))
-                    }
-                }
+                groups.append(RoutePhrases(startID: start.id, destinationID: destination.id, phrases: phrases(for: route)))
             }
         }
-        return phrases.sorted()
+        return groups
+    }
+
+    /// Entry point for Tools/VoiceClips: phrases per route.
+    public static func routeGroups(mapJSON: Data) throws -> [RoutePhrases] {
+        routeGroups(in: try CampusMap.load(from: mapJSON))
     }
 
     /// Entry point for Tools/VoiceClips, which only has the map file.

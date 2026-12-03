@@ -367,7 +367,7 @@ test('the recorded voice covers the fixed messages and has no stale clips', asyn
   for (const phrase of spoken)
     assert.match(
       phrase,
-      /^(This is how|Depth readings|Check your floor|Floor change sensed)/,
+      /^(This is how|Depth readings|Check your floor|Floor change sensed|Camera is on|Stop\. |Person approaching|(Wall|Pole|Step|Something on the floor|Obstacle|Person) ahead, )/,
       phrase,
     );
 });

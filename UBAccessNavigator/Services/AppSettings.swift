@@ -13,6 +13,8 @@ final class AppSettings {
         static let nearbyAudioAlerts = "settings.nearbyAudioAlerts"
         static let nearbyHapticAlerts = "settings.nearbyHapticAlerts"
         static let nearbyAlertDistance = "settings.nearbyAlertDistance"
+        static let nearbyAlertMode = "settings.nearbyAlertMode"
+        static let cameraDuringRoutes = "settings.cameraDuringRoutes"
         static let speechVoice = "settings.speechVoice"
         static let floorDetection = "settings.floorDetection"
         static let hasSeenFloorIntro = "settings.hasSeenFloorIntro"
@@ -31,6 +33,24 @@ final class AppSettings {
             switch self {
             case .anchor: "Anchor voice"
             case .system: "iPhone voice"
+            }
+        }
+    }
+
+    /// What Nearby warns about.
+    enum NearbyAlertMode: String, CaseIterable, Identifiable {
+        /// Only things the person is walking toward, people about to cross their path, and
+        /// what is in front of them right after a sudden turn. Says what kind of thing it is.
+        case path
+        /// The nearest surface in the center of the camera view, whichever way they walk.
+        case center
+
+        var id: String { rawValue }
+
+        var displayName: String {
+            switch self {
+            case .path: "Things in my path"
+            case .center: "Anything in front"
             }
         }
     }
@@ -55,6 +75,13 @@ final class AppSettings {
     var nearbyAlertDistance: Double {
         didSet { defaults.set(nearbyAlertDistance, forKey: Key.nearbyAlertDistance) }
     }
+    var nearbyAlertMode: NearbyAlertMode {
+        didSet { defaults.set(nearbyAlertMode.rawValue, forKey: Key.nearbyAlertMode) }
+    }
+    /// Turn the LiDAR camera on during route guidance, warning about things in the path.
+    var cameraDuringRoutes: Bool {
+        didSet { defaults.set(cameraDuringRoutes, forKey: Key.cameraDuringRoutes) }
+    }
 
     /// Check floor changes on stairs and elevator steps with the barometer.
     var floorDetection: Bool {
@@ -75,6 +102,8 @@ final class AppSettings {
             Key.nearbyAudioAlerts: false,
             Key.nearbyHapticAlerts: false,
             Key.nearbyAlertDistance: ProximityAlertPolicy.defaultAlertDistance,
+            Key.nearbyAlertMode: NearbyAlertMode.path.rawValue,
+            Key.cameraDuringRoutes: true,
             Key.speechVoice: SpeechVoice.anchor.rawValue,
             Key.floorDetection: true,
             Key.hasSeenFloorIntro: false,
@@ -84,6 +113,8 @@ final class AppSettings {
         nearbyAudioAlerts = defaults.bool(forKey: Key.nearbyAudioAlerts)
         nearbyHapticAlerts = defaults.bool(forKey: Key.nearbyHapticAlerts)
         nearbyAlertDistance = defaults.double(forKey: Key.nearbyAlertDistance)
+        nearbyAlertMode = defaults.string(forKey: Key.nearbyAlertMode).flatMap(NearbyAlertMode.init(rawValue:)) ?? .path
+        cameraDuringRoutes = defaults.bool(forKey: Key.cameraDuringRoutes)
         floorDetection = defaults.bool(forKey: Key.floorDetection)
         hasSeenFloorIntro = defaults.bool(forKey: Key.hasSeenFloorIntro)
     }

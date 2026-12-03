@@ -25,9 +25,11 @@ See **[web/README.md](web/README.md)** for Windows troubleshooting, team setup, 
 
 A native iPhone app (Swift, SwiftUI) with three tabs:
 
-- **Routes**: pick a starting point and destination. Review the route, then follow landmark-based steps that you confirm one at a time.
-- **Nearby** (experimental): a full-screen camera with a real ARKit LiDAR depth reading of the surface in the center of the view. Optional audio and haptic alerts say "Warning, object 1.2 meters away." and, within 0.5 m, add "Back up." The default alert distance is 1.5 m.
-- **Settings**: independent switches for spoken directions and nearby audio/haptic alerts, plus the alert distance. These are saved on the device.
+- **Routes**: pick a starting point and destination. Review the route, then follow landmark-based steps that you confirm one at a time. **When guidance starts, the LiDAR camera turns on** above the steps and Anchor says "Camera is on. Anchor will warn you about obstacles in your path." It then gives the same path-aware warnings as Nearby while you walk (Settings → Obstacle camera during routes; on by default, LiDAR iPhones only).
+- **Nearby** (experimental): a full-screen camera with ARKit LiDAR depth, in one of two modes (Settings → Warn about):
+  - **Things in my path** (default): warns only about what you are walking toward, for example "Pole ahead, 2 meters." or "Stop. Wall right in front of you.", and about people about to cross your path ("Person approaching."). Standing still it stays quiet, unless you turn sharply or lunge: then it says what is now in front of you. See [Path-aware warnings](#path-aware-warnings).
+  - **Anything in front**: the nearest surface in the center of the view, "Warning, object 1.2 meters away.", adding "Back up." within 0.5 m.
+- **Settings**: independent switches for spoken directions and nearby audio/haptic alerts, the Nearby mode, the alert distance (default 1.5 m) and the obstacle camera during routes. These are saved on the device. During a route, camera warnings are spoken when Speak directions is on and always vibrate.
 
 > **The map is drafted from UB's Davis Hall floor plans (dated July 2014) and has not been checked on site.** It covers the public areas of floors 1–3: both entrances, the main hallways and corridors, elevators, stairwells, restrooms, lounges and the larger classrooms. Distances are estimates measured off the plans. Every route screen says "Drafted from floor plans", and each route carries one "Before you go" warning that doors may be locked and rooms may have changed. The floor plan PDFs are not in the repo.
 
@@ -37,7 +39,8 @@ A native iPhone app (Swift, SwiftUI) with three tabs:
 
 | Part | Status |
 |---|---|
-| `Core/` (map model, validation, Dijkstra, guidance, depth math, alert logic, spoken phrases, floor-change logic) | Compiled with Swift 6.0.3 on Linux. **74 unit tests pass** (`swift test`), including the recorded voice clip check. |
+| `Core/` (map model, validation, Dijkstra, guidance, depth math, alert logic, path-aware warnings, spoken phrases, floor-change logic) | Compiled with Swift 6.0.3 on Linux. **110 unit tests pass** (`swift test`), including the recorded voice clip check. The path-aware tests render synthetic LiDAR frames of walls, poles, rocks and steps. |
+| Path-aware Nearby on a real iPhone | **Not tried yet.** The ARKit, Vision and view-model code was type-checked on Linux against stand-ins for ARKit, Vision and AVFoundation. Walk it once before relying on it; "Anything in front" is still there as a fallback. |
 | `campus_map.json` (Davis Hall) | Loads and passes all validation rules, and every one of its 500+ start/destination routes is found without passing through a room (checked by the tests). **Not walked on site yet**: arrival cues, left/right wording and door positions come from the 2014 plans. |
 | `UBAccessNavigator.xcodeproj` | Written by hand in Xcode 16's project format. Parsed and every internal reference checked, but **not yet opened in Xcode**. |
 | SwiftUI / ARKit / speech code | **Not compiled yet.** It needs Xcode on a Mac. The first build on your Mac is the real check. (`SpeechService`, `VoiceClipLibrary`, `FloorTracker`, `AppSettings` and `AppModel` were type-checked on Linux against stand-ins for AVFoundation, UIKit and CoreMotion, which catches typos but not framework mistakes.) |
@@ -155,14 +158,29 @@ Data flow for Nearby:
 
 ```
 ARView (camera) ─► ARSession ─► DepthFrameDelegate (background queue, ≤10 Hz)
-                                  │  copies the center 30% of the depth + confidence maps
-                                  ▼
-                              DepthAnalyzer ─► DepthReading
+                                  ├─ center 30% of the depth map ─► DepthAnalyzer ─► DepthReading
+                                  └─ whole depth map + camera pose + floor plane
+                                     + Vision people boxes (≈3 Hz) ─► PathScene ─► PathSnapshot
                                   ▼
                  NearbyViewModel (main actor, ticks every 0.2 s)
                    ├─ hides readings older than 0.6 s
-                   └─ ProximityAlertPolicy ─► haptics / speech (if enabled)
+                   ├─ "Anything in front": ProximityAlertPolicy ─► haptics / speech
+                   └─ "Things in my path": PathAlertPolicy ─► haptics / speech
 ```
+
+### Path-aware warnings
+
+All of this is plain Swift in `Core/Depth/` (`PathGeometry`, `PathScene`, `PathAlertPolicy`), so it is unit-tested without an iPhone.
+
+1. **Points in the world.** Every 4th depth pixel (about 3,000 per frame) is placed in ARKit's world space using the camera intrinsics and pose. People found by Vision are left out; they are tracked separately.
+2. **Floor.** ARKit's floor plane, or the lowest points LiDAR sees, gives the floor height, so a 10 cm rock or a curb can be told apart from the floor.
+3. **Short-lived map.** Points between 8 cm and 2 m above the floor go into a 10 cm floor-plan grid that forgets each cell 3 s after it was last seen. Things stay known for a moment after they leave the camera view, so a sudden turn toward a post you passed is still caught.
+4. **Walking direction.** ARKit's position over the last 0.6 s gives speed and direction (the phone can point slightly off to the side). Turning faster than about 115°/s, or speeding up by 0.7 m/s within half a second, counts as a sudden movement.
+5. **Corridor.** The nearest map cell in a 70 cm wide corridor along the walking direction is the hazard. Its kind comes from its shape: low and wide = step; low = something on the floor; wide and tall = wall; narrow and tall = pole; otherwise obstacle.
+6. **People.** Vision finds people about 3 times a second; their depth gives a position, and a tracker gives their walking speed. Someone whose predicted path comes within 70 cm of yours in the next 3 s is announced, whether you are walking or not.
+7. **What gets said.** While walking, warnings start at the alert distance or 2 seconds of walking, whichever is further (up to 3.5 m). The same warning repeats at most every 3 s and only if it got closer; within 0.75 m it becomes "Stop." Standing still, only people on a collision course and what is in front of you right after a sudden movement are announced.
+
+Limits: it only knows what the camera has seen, ramps can look like steps, kinds are rough guesses, and LiDAR misses glass and some thin or dark objects. Drop-offs (stairs down, curbs going down) are not detected.
 
 ---
 
@@ -240,8 +258,9 @@ On steps that change floor (stairs, elevator), Anchor checks the change with the
 When VoiceOver is off, directions and alerts are spoken by **Matilda**, a friendly, clear ElevenLabs voice. The clips are recorded **ahead of time** and bundled in `Resources/Voice/`:
 
 - The app **never contacts ElevenLabs**. There is no API key in the app or the repo, no network use, no per-use cost, and speech starts instantly, even with no signal indoors.
-- `Core/Speech/SpokenPhrases.swift` builds every sentence the app can say from the same code that says it. With the Davis Hall map that's 215 phrases, about 24,000 characters: 30 fixed messages (voice test, nearby alerts, floor and depth problems) and the rest said along routes.
-- **Only the fixed messages are recorded so far.** Recording the Davis Hall route phrases needs about 23,000 more characters, more than the free ElevenLabs allowance. Until then, route directions use the iPhone voice, and Settings says how many phrases have no clip. A test fails if a fixed message has no clip, or if a clip is left over from an old map.
+- `Core/Speech/SpokenPhrases.swift` builds every sentence the app can say from the same code that says it. With the Davis Hall map that's 259 phrases, about 25,600 characters: 74 fixed messages (voice test, both kinds of nearby alert, the camera notice, floor and depth problems) and the rest said along routes.
+- **Recorded so far: all fixed messages, plus 76 complete routes**, including North entrance → Classroom 301 and back, East entrance → Classroom 205, and North entrance to 12 destinations. That used one free plan's 10,000 characters. The other 108 route phrases need about 14,800 more characters.
+- **One voice per route.** A route is spoken in the recorded voice only if every phrase of it has a clip; otherwise the iPhone voice speaks the whole route, so it never switches voice halfway. A test fails if a fixed message has no clip, or if a clip is left over from an old map.
 - **Settings → Voice** switches to the iPhone voice, which follows the person's Spoken Content voice and speaking rate. Recorded clips always play at their recorded speed.
 - With **VoiceOver on**, VoiceOver reads everything in its own voice, as before. Most blind iPhone users have VoiceOver on, so for them the Anchor voice is only heard if they turn VoiceOver off.
 
@@ -251,11 +270,30 @@ When VoiceOver is off, directions and alerts are spoken by **Matilda**, a friend
 ELEVENLABS_API_KEY=sk_your_key swift run anchor-voice-clips
 ```
 
-Then commit the `Resources/Voice` folder. The key is read from the environment only: never put it in a file in this repo. Other options: `--list` prints every phrase, `--dry-run` shows what would be recorded and how many characters it costs, `--fixed-only` records just the fixed messages, `--prune` only removes unused clips (no key needed), and `--voice-id` / `--voice-name` switch voices. The free ElevenLabs plan is non-commercial only and requires crediting "elevenlabs.io" (shown in Settings → About). A paid plan includes a commercial license.
+Then commit the `Resources/Voice` folder. The key is read from the environment only: never put it in a file in this repo. Other options: `--list` prints every phrase, `--dry-run` shows what would be recorded and how many characters it costs, `--budget N` spends at most N characters on the fixed messages and then as many whole routes as fit (with `--first start:destination,…` to choose routes to do first), `--fixed-only` records just the fixed messages, `--prune` only removes unused clips (no key needed), and `--voice-id` / `--voice-name` switch voices.
+
+To record more routes with what's left of a plan, for example 10,000 characters:
+
+```bash
+ELEVENLABS_API_KEY=sk_your_key swift run anchor-voice-clips --budget 10000
+``` The free ElevenLabs plan is non-commercial only and requires crediting "elevenlabs.io" (shown in Settings → About). A paid plan includes a commercial license.
 
 ---
 
 ## 8. Nearby: what to test on the iPhone
+
+During a route: tap Start guidance. The first time, iOS asks for camera access; then you should hear the route intro, "Camera is on. Anchor will warn you about obstacles in your path.", and the first step, with the camera showing above the step. Ending the route turns the camera off.
+
+Path mode ("Things in my path", also used during routes), holding the phone at chest height, camera pointing the way you walk:
+
+- **Walk toward a wall:** around 2 m away at a normal pace you should hear "Wall ahead, 2 meters.", then a closer warning, then "Stop. Wall right in front of you." under 0.75 m.
+- **Stand still facing the wall:** nothing is said. **Turn away and back sharply:** it's announced straight away.
+- **Walk toward a lamp post or pole, and past a bench:** "Pole ahead…" / "Obstacle ahead…".
+- **Put a bag or box on the floor in your path:** "Something on the floor ahead…".
+- **Walk alongside a wall:** no warnings.
+- **Someone walks toward you:** "Person approaching." Someone walking past ahead of you: nothing.
+
+Both modes:
 
 - **First Start tap:** the camera permission prompt appears. If you deny it, you get a message with an **Open Settings app** button.
 - **Permission changed while the app was in the background:** re-checked when you return.
@@ -264,10 +302,10 @@ Then commit the `Resources/Voice` folder. The key is read from the environment o
 - **Switch tabs or background the app:** the camera stops. Returning from the background restarts it if it was running.
 - **Interruption** (for example, a phone call or Siri): shows "Camera paused by the system."
 
-Limits, also shown in the app: the reading covers only the center of the view. It does not identify objects, and it can miss glass, thin poles, overhangs and drop-offs.
+Limits, also shown in the app: "Anything in front" covers only the center of the view and does not identify objects. Path mode's kinds are rough guesses from shape. Both can miss glass, thin poles, overhangs and drop-offs.
 
 ---
 
 ## 9. Not in this milestone
 
-There is no backend, accounts, analytics, cloud uploads, paid APIs or LLM calls. There is no object recognition; Vision/Core ML is a later milestone. There is no indoor positioning: you confirm each landmark yourself.
+There is no backend, accounts, analytics, cloud uploads, paid APIs or LLM calls. Apart from finding people (Vision, on the iPhone), there is no object recognition: path mode's kinds come from shape only. There is no indoor positioning: you confirm each landmark yourself.

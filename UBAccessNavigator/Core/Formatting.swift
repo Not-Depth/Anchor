@@ -25,4 +25,11 @@ enum DistanceText {
     static func spokenDepth(_ value: Double) -> String {
         "\(String(format: "%.1f", depthTenths(value))) meters"
     }
+
+    /// Half-meter distances for speech, e.g. "1 meter", "1.5 meters", "2 meters".
+    static func halfMeters(_ value: Double) -> String {
+        let rounded = (value * 2).rounded() / 2
+        let number = rounded == rounded.rounded() ? String(Int(rounded)) : String(format: "%.1f", rounded)
+        return rounded == 1 ? "1 meter" : "\(number) meters"
+    }
 }
