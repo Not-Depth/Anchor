@@ -122,6 +122,10 @@ enum InstructionBuilder {
         "You've arrived at the \(destination.name)."
     }
 
+    static func indoors(_ building: CampusGraph.Building) -> String {
+        "You're at \(building.name). Outdoor directions are paused."
+    }
+
     static let findingPosition = "Finding your position."
     static let recalculating = "Recalculating."
 }

@@ -18,6 +18,9 @@ struct OutdoorNavigator {
         /// Off route; waiting for a position to plan a new route from.
         case rerouting
         case arrived
+        /// Inside a building (GPS is unreliable there): outdoor directions are paused, and
+        /// resume if they come back out.
+        case indoors
     }
 
     /// Off the route by more than this…
@@ -28,6 +31,12 @@ struct OutdoorNavigator {
     static let arrivalDistance = 5.0
     /// While still looking for a position, say "Finding your position." again this often.
     static let locatingRepeat: TimeInterval = 20
+    /// Inside a building for this many updates in a row means indoors (one reading often
+    /// lands inside a building by mistake); outside as many in a row means back out.
+    static let indoorUpdates = 3
+    /// Only positions at least this far inside the walls count. The north walkway passes
+    /// within 2 m of Davis Hall's corner, so GPS drift alone mustn't count as going inside.
+    static let indoorMargin = 5.0
 
     let graph: CampusGraph
     /// Where to go. With more than one (for example, both Davis Hall entrances when the
@@ -46,6 +55,11 @@ struct OutdoorNavigator {
     /// Meters left to walk, while navigating.
     private(set) var remaining: Double?
 
+    /// The building they're in, while indoors.
+    private(set) var building: CampusGraph.Building?
+
+    private var insideCount = 0
+    private var outsideCount = 0
     private var approachSaid = false
     private var offRouteCount = 0
     private var lastLocatingMessage: TimeInterval?
@@ -69,14 +83,56 @@ struct OutdoorNavigator {
 
     /// Handles a new smoothed position (nil if there is none yet). Returns what to say.
     mutating func update(position: LocalPoint?, now: TimeInterval) -> [String] {
+        if let position, state != .arrived, let indoors = checkIndoors(position, now: now) {
+            return indoors
+        }
         switch state {
-        case .arrived:
+        case .arrived, .indoors:
             return []
         case .locating, .rerouting:
             return planRoute(from: position, now: now)
         case .navigating:
             guard let position, let route else { return [] }
             return follow(route, from: position, now: now)
+        }
+    }
+
+    // MARK: Indoors
+
+    /// Switches to or from `.indoors` when warranted, returning what to say; nil to carry
+    /// on as usual.
+    private mutating func checkIndoors(_ position: LocalPoint, now: TimeInterval) -> [String]? {
+        if state == .indoors {
+            let outside = !graph.buildings.contains { $0.contains(position) }
+            outsideCount = outside ? outsideCount + 1 : 0
+            guard outsideCount >= Self.indoorUpdates else { return [] }
+            // Back outside: plan again (to the same destination, if one was chosen).
+            building = nil
+            insideCount = 0
+            state = route == nil ? .locating : .rerouting
+            lastLocatingMessage = nil
+            return nil
+        }
+        // Reaching the door counts as arriving, not as going indoors.
+        if let route, Geo.distance(position, route.end) <= Self.arrivalDistance { return nil }
+        guard let inside = graph.buildings.first(where: { deeplyInside(position, $0) }) else {
+            insideCount = 0
+            return nil
+        }
+        insideCount += 1
+        guard insideCount >= Self.indoorUpdates else { return nil }
+        state = .indoors
+        building = inside
+        outsideCount = 0
+        offRouteCount = 0
+        return [say(InstructionBuilder.indoors(inside))]
+    }
+
+    private func deeplyInside(_ position: LocalPoint, _ building: CampusGraph.Building) -> Bool {
+        guard building.contains(position) else { return false }
+        let outline = building.localOutline
+        return outline.indices.allSatisfy {
+            Geo.snap(position, toSegment: outline[$0], outline[($0 + 1) % outline.count]).distance >= Self.indoorMargin
         }
     }
 

@@ -15,6 +15,7 @@ final class NavigationSession {
         case navigating
         case rerouting
         case arrived
+        case indoors
     }
 
     let tracker = LocationTracker()
@@ -29,6 +30,8 @@ final class NavigationSession {
     private(set) var usingDemoWalk = false
     /// Said right after "You've arrived at …", e.g. how to continue inside.
     var arrivalFollowUp: String?
+    /// Said right after "You're at Davis Hall. Outdoor directions are paused."
+    var indoorsFollowUp: String? = "For directions inside, end guidance and choose the landmark you're at as your starting point."
 
     @ObservationIgnored private var navigator: OutdoorNavigator?
     @ObservationIgnored private var limiter = SpeechRepeatLimiter()
@@ -88,6 +91,9 @@ final class NavigationSession {
         if navigator.state == .arrived, phase != .arrived, let arrivalFollowUp {
             sentences.append(arrivalFollowUp)
         }
+        if navigator.state == .indoors, phase != .indoors, let indoorsFollowUp {
+            sentences.append(indoorsFollowUp)
+        }
         say(sentences)
         self.navigator = navigator
         sync()
@@ -110,6 +116,7 @@ final class NavigationSession {
         case .navigating: phase = .navigating
         case .rerouting: phase = .rerouting
         case .arrived: phase = .arrived
+        case .indoors: phase = .indoors
         }
         instruction = navigator.lastInstruction
         remaining = navigator.remaining

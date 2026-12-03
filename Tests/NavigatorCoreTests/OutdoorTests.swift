@@ -368,4 +368,60 @@ final class OutdoorTests: XCTestCase {
         }
         XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), gpx)
     }
+
+    // MARK: Indoors
+
+    private let insideDavis = LatLon(43.0027900, -78.7875453)
+
+    func testThreeUpdatesInsideDavisHallPauseOutdoorDirections() {
+        var navigator = navigatorToEastDoor()
+        _ = navigator.update(position: Geo.local(start), now: 0)
+        let inside = Geo.local(insideDavis)
+        XCTAssertEqual(navigator.update(position: inside, now: 1), [])
+        XCTAssertEqual(navigator.update(position: inside, now: 2), [])
+        XCTAssertNotEqual(navigator.state, .indoors, "one or two readings inside don't count")
+        XCTAssertEqual(navigator.update(position: inside, now: 3),
+                       ["You're at Davis Hall. Outdoor directions are paused."])
+        XCTAssertEqual(navigator.state, .indoors)
+        XCTAssertEqual(navigator.update(position: inside, now: 4), [], "no turn-by-turn indoors")
+    }
+
+    func testComingBackOutsideResumesDirections() {
+        var navigator = navigatorToEastDoor()
+        _ = navigator.update(position: Geo.local(start), now: 0)
+        for t in 1...3 { _ = navigator.update(position: Geo.local(insideDavis), now: Double(t)) }
+        XCTAssertEqual(navigator.state, .indoors)
+        XCTAssertEqual(navigator.update(position: Geo.local(start), now: 4), [])
+        XCTAssertEqual(navigator.update(position: Geo.local(start), now: 5), [])
+        XCTAssertEqual(navigator.update(position: Geo.local(start), now: 6),
+                       ["Recalculating.", "Walk east about 85 meters, then turn right."])
+        XCTAssertEqual(navigator.state, .navigating)
+    }
+
+    func testStartingInsideDavisHallSaysSoInsteadOfGuiding() {
+        var navigator = navigatorToEastDoor()
+        var said: [String] = []
+        for t in 0..<3 { said += navigator.update(position: Geo.local(insideDavis), now: Double(t)) }
+        XCTAssertEqual(navigator.state, .indoors)
+        XCTAssertEqual(said.last, "You're at Davis Hall. Outdoor directions are paused.")
+    }
+
+    func testDriftingJustInsideTheWallNextToTheWalkwayIsNotIndoors() throws {
+        // The north walkway passes within 2 m of Davis Hall's northwest corner.
+        var navigator = navigatorToEastDoor()
+        _ = navigator.update(position: Geo.local(start), now: 0)
+        let corner = Geo.local(LatLon(43.0030132, -78.7878044))
+        let justInside = corner + LocalPoint(3, -2)
+        XCTAssertTrue(try XCTUnwrap(graph.building("davis")).contains(justInside))
+        for t in 1...5 { _ = navigator.update(position: justInside, now: Double(t)) }
+        XCTAssertNotEqual(navigator.state, .indoors)
+    }
+
+    func testReachingTheDoorIsArrivalNotIndoors() throws {
+        var navigator = navigatorToEastDoor()
+        _ = navigator.update(position: Geo.local(start), now: 0)
+        let door = try XCTUnwrap(graph.node("davis_east_door")).local
+        XCTAssertEqual(navigator.update(position: door, now: 1), ["You've arrived at the Davis Hall east entrance."])
+        XCTAssertEqual(navigator.state, .arrived)
+    }
 }

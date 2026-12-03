@@ -58,6 +58,11 @@ struct OutdoorGuidanceView: View {
                             .font(.subheadline)
                     }
 
+                    if session?.phase == .indoors {
+                        Text("GPS doesn't work well indoors. For directions inside, tap End and choose the landmark you're at as your starting point. Outdoor directions come back if you go outside.")
+                            .font(.subheadline)
+                    }
+
                     if session?.phase == .arrived, plan.indoorDestinationID != nil {
                         Button {
                             continueInside()
@@ -148,6 +153,7 @@ struct OutdoorGuidanceView: View {
         case .navigating: "Guiding"
         case .rerouting: "Recalculating"
         case .arrived: "Arrived"
+        case .indoors: "Inside the building"
         }
     }
 
@@ -157,6 +163,7 @@ struct OutdoorGuidanceView: View {
         case .navigating: "figure.walk"
         case .rerouting: "arrow.triangle.branch"
         case .arrived: "checkmark.circle"
+        case .indoors: "building.2"
         }
     }
 
