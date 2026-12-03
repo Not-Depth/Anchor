@@ -47,15 +47,10 @@ struct LaunchAnimationView: View {
                 }
                 .frame(width: 200, height: 200)
 
-                VStack(spacing: 6) {
-                    Text("Anchor")
-                        .font(.system(size: 40, weight: .bold, design: .rounded))
-                        .foregroundStyle(AnchorBrand.navy)
-                    Text("Campus navigation you can hear")
-                        .font(.headline)
-                        .foregroundStyle(.secondary)
-                }
-                .opacity(showTitle ? 1 : 0)
+                Text("Anchor")
+                    .font(.system(size: 40, weight: .bold, design: .rounded))
+                    .foregroundStyle(AnchorBrand.navy)
+                    .opacity(showTitle ? 1 : 0)
                 .offset(y: showTitle ? 0 : 12)
             }
             .scaleEffect(leaving ? 1.08 : 1)
