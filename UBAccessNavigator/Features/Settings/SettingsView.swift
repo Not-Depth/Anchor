@@ -74,6 +74,12 @@ struct SettingsView: View {
                     }
                 }
 
+                Section {
+                    Toggle("Obstacle camera during routes", isOn: $settings.cameraDuringRoutes)
+                } footer: {
+                    Text("When guidance starts, the LiDAR camera turns on and Anchor says so. It then warns about things in your path, as in Nearby's “Things in my path”. Warnings are spoken when Speak directions is on, and always vibrate. Needs an iPhone with LiDAR.")
+                }
+
                 if let map = model.map {
                     Section("Map data") {
                         LabeledContent("Map", value: map.name)

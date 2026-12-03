@@ -14,7 +14,10 @@ struct NearbyView: View {
     private var vm: NearbyViewModel { model.nearby }
 
     /// While depth sensing runs, the camera fills the whole screen, like a camera app.
-    private var cameraActive: Bool { vm.state == .running || vm.state == .interrupted }
+    /// (During route guidance the camera belongs to the guidance screen instead.)
+    private var cameraActive: Bool {
+        (vm.state == .running || vm.state == .interrupted) && vm.context == .nearbyTab
+    }
 
     private var pathMode: Bool { model.settings.nearbyAlertMode == .path }
 
@@ -38,7 +41,7 @@ struct NearbyView: View {
             .toolbar(cameraActive ? .hidden : .automatic, for: .tabBar)
         }
         // Never leave the camera on when the person switches tabs.
-        .onDisappear { vm.stop() }
+        .onDisappear { if vm.context == .nearbyTab { vm.stop() } }
         .onChange(of: scenePhase) { _, phase in
             switch phase {
             case .background: vm.suspend()
@@ -80,8 +83,10 @@ struct NearbyView: View {
             }
 
         case .running, .interrupted:
-            // Shown full screen by `cameraScreen` instead.
-            EmptyView()
+            // Shown full screen by `cameraScreen` instead, unless guidance is using it.
+            if vm.context == .guidance {
+                Text("The camera is in use by route guidance.")
+            }
 
         case .failed(let message):
             messageCard(title: "Depth sensing stopped", message: message, systemImage: "exclamationmark.triangle")

@@ -2,6 +2,7 @@
   "clips" : {
     "Call an elevator, go in, and select Floor 1. Leave the elevator when it stops at Floor 1. Arrival cue: Two elevator doors side by side along the main hallway wall." : "anchor-voice-19abca386935d01a.mp3",
     "Call an elevator, go in, and select Floor 3. Leave the elevator when it stops at Floor 3. Arrival cue: Two elevator doors side by side along the hallway wall." : "anchor-voice-ee609b4d9b666e1d.mp3",
+    "Camera is on. Anchor will warn you about obstacles in your path." : "anchor-voice-f20178b0d7f5ff67.mp3",
     "Check your floor. Anchor sensed a different number of floors." : "anchor-voice-8156b1310a0d2b2a.mp3",
     "Check your floor. Anchor sensed you going the other way." : "anchor-voice-30a8ab04b761a7b4.mp3",
     "Continue a few steps along the hallway into classroom corridor C302. Arrival cue: The hallway narrows into classroom corridor C302." : "anchor-voice-bf79c6fcc6d2e6b3.mp3",

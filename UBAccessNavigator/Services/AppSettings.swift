@@ -14,6 +14,7 @@ final class AppSettings {
         static let nearbyHapticAlerts = "settings.nearbyHapticAlerts"
         static let nearbyAlertDistance = "settings.nearbyAlertDistance"
         static let nearbyAlertMode = "settings.nearbyAlertMode"
+        static let cameraDuringRoutes = "settings.cameraDuringRoutes"
         static let speechVoice = "settings.speechVoice"
         static let floorDetection = "settings.floorDetection"
         static let hasSeenFloorIntro = "settings.hasSeenFloorIntro"
@@ -77,6 +78,10 @@ final class AppSettings {
     var nearbyAlertMode: NearbyAlertMode {
         didSet { defaults.set(nearbyAlertMode.rawValue, forKey: Key.nearbyAlertMode) }
     }
+    /// Turn the LiDAR camera on during route guidance, warning about things in the path.
+    var cameraDuringRoutes: Bool {
+        didSet { defaults.set(cameraDuringRoutes, forKey: Key.cameraDuringRoutes) }
+    }
 
     /// Check floor changes on stairs and elevator steps with the barometer.
     var floorDetection: Bool {
@@ -98,6 +103,7 @@ final class AppSettings {
             Key.nearbyHapticAlerts: false,
             Key.nearbyAlertDistance: ProximityAlertPolicy.defaultAlertDistance,
             Key.nearbyAlertMode: NearbyAlertMode.path.rawValue,
+            Key.cameraDuringRoutes: true,
             Key.speechVoice: SpeechVoice.anchor.rawValue,
             Key.floorDetection: true,
             Key.hasSeenFloorIntro: false,
@@ -108,6 +114,7 @@ final class AppSettings {
         nearbyHapticAlerts = defaults.bool(forKey: Key.nearbyHapticAlerts)
         nearbyAlertDistance = defaults.double(forKey: Key.nearbyAlertDistance)
         nearbyAlertMode = defaults.string(forKey: Key.nearbyAlertMode).flatMap(NearbyAlertMode.init(rawValue:)) ?? .path
+        cameraDuringRoutes = defaults.bool(forKey: Key.cameraDuringRoutes)
         floorDetection = defaults.bool(forKey: Key.floorDetection)
         hasSeenFloorIntro = defaults.bool(forKey: Key.hasSeenFloorIntro)
     }

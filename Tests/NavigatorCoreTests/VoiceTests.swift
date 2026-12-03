@@ -51,6 +51,7 @@ final class SpokenPhrasesTests: XCTestCase {
         XCTAssertTrue(catalog.contains(SpokenPhrases.voiceTest))
         XCTAssertTrue(catalog.contains(SpokenPhrases.depthReadingsUnavailable))
         XCTAssertTrue(catalog.contains(SpokenPhrases.depthReadingsRestored))
+        XCTAssertTrue(catalog.contains("Camera is on. Anchor will warn you about obstacles in your path."))
     }
 
     /// Readings start at 0.1 m, and an alert can repeat up to the largest alert distance

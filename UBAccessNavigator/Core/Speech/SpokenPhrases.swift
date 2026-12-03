@@ -21,6 +21,8 @@ public enum SpokenPhrases {
     static let depthReadingsRestored = "Depth readings restored."
     static let floorChangeWrongDirection = "Check your floor. Anchor sensed you going the other way."
     static let floorChangeWrongCount = "Check your floor. Anchor sensed a different number of floors."
+    /// Said when guidance starts with the obstacle camera on.
+    static let cameraOn = "Camera is on. Anchor will warn you about obstacles in your path."
 
     /// Floor check result, e.g. "Floor change sensed: you went up 1 floor."
     static func floorChangeConfirmed(_ change: ExpectedFloorChange) -> String {
@@ -57,7 +59,7 @@ public enum SpokenPhrases {
     /// modes), depth and floor-check problems. Sorted.
     public static func fixed() -> [String] {
         var phrases: Set<String> = [voiceTest, depthReadingsUnavailable, depthReadingsRestored,
-                                    floorChangeWrongDirection, floorChangeWrongCount]
+                                    floorChangeWrongDirection, floorChangeWrongCount, cameraOn]
         for distance in alertDistances() {
             phrases.insert(proximityWarning(atMeters: distance))
         }

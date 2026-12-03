@@ -24,7 +24,18 @@ final class NearbyViewModel {
         case failed(String)
     }
 
+    /// Where the camera is being used. During route guidance it always warns about things
+    /// in the path, speaks warnings when spoken directions are on, and always vibrates.
+    enum Context: Equatable {
+        case nearbyTab
+        case guidance
+    }
+
     private(set) var state: State = .idle
+    private(set) var context: Context = .nearbyTab
+    /// During guidance, warnings use the same voice as the route's directions, so a route
+    /// that isn't fully recorded doesn't mix two voices.
+    var alertsUseRecordedVoice = true
     private(set) var latestReading: DepthReading?
     /// What is in the walking path, for "Things in my path" mode.
     private(set) var latestSnapshot: PathSnapshot?
@@ -117,9 +128,26 @@ final class NearbyViewModel {
 
     // MARK: Start / stop
 
-    /// Called when the person taps Start. Asks for camera permission the first time.
-    func start() async {
+    /// Which kind of warnings apply: the person's choice on the Nearby tab, always path
+    /// warnings during guidance.
+    var alertMode: AppSettings.NearbyAlertMode {
+        context == .guidance ? .path : settings.nearbyAlertMode
+    }
+
+    private var speaksAlerts: Bool {
+        context == .guidance ? (settings.spokenDirections || settings.nearbyAudioAlerts) : settings.nearbyAudioAlerts
+    }
+
+    private var vibratesAlerts: Bool {
+        context == .guidance || settings.nearbyHapticAlerts
+    }
+
+    /// Called when the person taps Start, or when guidance starts with the camera on.
+    /// Asks for camera permission the first time.
+    func start(for context: Context = .nearbyTab) async {
         guard isSupported else { return }
+        self.context = context
+        if context == .nearbyTab { alertsUseRecordedVoice = true }
         switch AVCaptureDevice.authorizationStatus(for: .video) {
         case .authorized:
             beginRunning()
@@ -189,7 +217,7 @@ final class NearbyViewModel {
         }
         if resumeWhenActive {
             resumeWhenActive = false
-            await start()
+            await start(for: context)
         }
     }
 
@@ -240,12 +268,12 @@ final class NearbyViewModel {
         pathPolicy.alertDistance = settings.nearbyAlertDistance
         // The center reading also tells both modes when depth readings stop working.
         if let event = alertPolicy.update(reading: latestReading, now: now) {
-            switch (settings.nearbyAlertMode, event) {
+            switch (alertMode, event) {
             case (.path, .near): break  // path mode decides for itself what is worth saying
             default: deliver(event)
             }
         }
-        if settings.nearbyAlertMode == .path, let snapshot = currentSnapshot,
+        if alertMode == .path, let snapshot = currentSnapshot,
            let alert = pathPolicy.update(snapshot, now: now) {
             deliver(alert)
         }
@@ -257,10 +285,10 @@ final class NearbyViewModel {
         case .hazard(let hazard): close = PathAlertPolicy.spokenDistance(hazard.distance) == nil
         case .personApproaching: close = false
         }
-        if settings.nearbyHapticAlerts {
+        if vibratesAlerts {
             if close { haptics.warning() } else { haptics.proximityAlert() }
         }
-        if settings.nearbyAudioAlerts { speech.speak(SpokenPhrases.pathAlert(alert)) }
+        if speaksAlerts { speech.speak([SpokenPhrases.pathAlert(alert)], recordedVoice: alertsUseRecordedVoice) }
     }
 
     private func deliver(_ event: ProximityAlertPolicy.Event) {
@@ -268,15 +296,15 @@ final class NearbyViewModel {
         case .near(let distance):
             // Within the back-up distance the stronger warning haptic plays, and the
             // spoken warning adds "Back up."
-            if settings.nearbyHapticAlerts {
+            if vibratesAlerts {
                 if ProximityAlertPolicy.needsBackUp(distance) { haptics.warning() } else { haptics.proximityAlert() }
             }
-            if settings.nearbyAudioAlerts { speech.speak(SpokenPhrases.proximityWarning(atMeters: distance)) }
+            if speaksAlerts { speech.speak([SpokenPhrases.proximityWarning(atMeters: distance)], recordedVoice: alertsUseRecordedVoice) }
         case .readingsUnreliable:
-            if settings.nearbyHapticAlerts { haptics.warning() }
-            if settings.nearbyAudioAlerts { speech.speak(SpokenPhrases.depthReadingsUnavailable) }
+            if vibratesAlerts { haptics.warning() }
+            if speaksAlerts { speech.speak([SpokenPhrases.depthReadingsUnavailable], recordedVoice: alertsUseRecordedVoice) }
         case .readingsRestored:
-            if settings.nearbyAudioAlerts { speech.speak(SpokenPhrases.depthReadingsRestored) }
+            if speaksAlerts { speech.speak([SpokenPhrases.depthReadingsRestored], recordedVoice: alertsUseRecordedVoice) }
         }
     }
 }
