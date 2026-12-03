@@ -102,7 +102,23 @@ struct OutdoorNavigator {
     private func bestRoute(from position: LocalPoint) -> OutdoorRoute? {
         // Re-routing keeps the destination already chosen, so it doesn't flip mid-walk.
         let targets = route.map { [$0.destination] } ?? candidates
-        return targets
+        guard var best = Self.bestRoute(from: position, to: targets, extraCost: extraCost, router: router) else {
+            return nil
+        }
+        // Far off the walkways (after wandering off), start the route where they really
+        // are, so the first instruction leads back to the walkway and following it doesn't
+        // count as being off route again.
+        if let start = best.points.first, Geo.distance(position, start.local) > Self.offRouteDistance {
+            best = OutdoorRoute(points: [OutdoorRoute.Point(nodeID: nil, local: position)] + best.points,
+                                destination: best.destination)
+        }
+        return best
+    }
+
+    /// The route to whichever target has the lowest length plus extra cost.
+    static func bestRoute(from position: LocalPoint, to targets: [CampusGraph.Destination],
+                          extraCost: [String: Double], router: OutdoorRouter) -> OutdoorRoute? {
+        targets
             .compactMap { router.route(from: position, to: $0.nodeID) }
             .min { $0.length + (extraCost[$0.destination.nodeID] ?? 0) < $1.length + (extraCost[$1.destination.nodeID] ?? 0) }
     }

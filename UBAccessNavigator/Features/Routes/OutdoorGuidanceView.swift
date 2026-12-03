@@ -33,6 +33,11 @@ struct OutdoorGuidanceView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
+                    if session?.usingDemoWalk == true {
+                        Label("Demo walk, not real GPS", systemImage: "theatermasks")
+                            .font(.subheadline.weight(.semibold))
+                    }
+
                     Label(phaseLabel, systemImage: phaseIcon)
                         .font(.headline)
                         .foregroundStyle(.secondary)
@@ -45,7 +50,7 @@ struct OutdoorGuidanceView: View {
 
                     details
 
-                    if permission.status == .denied {
+                    if permission.status == .denied, session?.usingDemoWalk != true {
                         deniedSection
                     } else if permission.reducedAccuracy {
                         Label("Precise Location is off for Anchor, so directions may be wrong. Turn it on in Settings › Anchor › Location.",
@@ -132,7 +137,7 @@ struct OutdoorGuidanceView: View {
     }
 
     private var instructionText: String {
-        if permission.status == .denied { return "Location access is off." }
+        if permission.status == .denied, session?.usingDemoWalk != true { return "Location access is off." }
         return session?.instruction ?? InstructionBuilder.findingPosition
     }
 
@@ -158,6 +163,10 @@ struct OutdoorGuidanceView: View {
     // MARK: Actions
 
     private func startWhenAllowed() {
+        if model.settings.demoWalk {
+            startDemoWalk()
+            return
+        }
         switch permission.status {
         case .notAsked:
             permission.request()
@@ -167,18 +176,30 @@ struct OutdoorGuidanceView: View {
         case .allowed:
             // Starts once; coming back from indoor guidance doesn't start it again.
             guard session == nil else { return }
-            let speak: @MainActor (String) -> Void = { [model] text in
-                model.speakDirection(text, recordedVoice: false)
-            }
-            let session = NavigationSession(speak: speak)
-            if plan.indoorDestinationID != nil {
-                session.arrivalFollowUp = "Tap Continue inside for directions to \(plan.destinationName)."
-            }
-            session.start(candidates: plan.candidates, extraCost: plan.extraCost,
-                          provider: LiveLocationProvider())
-            self.session = session
-            instructionFocused = true
+            start(provider: LiveLocationProvider(), isDemo: false)
         }
+    }
+
+    /// Demo mode (Settings › Demo): the scripted walk instead of GPS, no permission needed.
+    private func startDemoWalk() {
+        guard session == nil,
+              let route = DemoWalk.route(graph: .davisDemo, candidates: plan.candidates, extraCost: plan.extraCost)
+        else { return }
+        let path = DemoWalk.path(along: route, detour: model.settings.demoWalkDetour)
+        start(provider: DemoLocationProvider(readings: DemoWalk.readings(along: path)), isDemo: true)
+    }
+
+    private func start(provider: LocationProviding, isDemo: Bool) {
+        let speak: @MainActor (String) -> Void = { [model] text in
+            model.speakDirection(text, recordedVoice: false)
+        }
+        let session = NavigationSession(speak: speak)
+        if plan.indoorDestinationID != nil {
+            session.arrivalFollowUp = "Tap Continue inside for directions to \(plan.destinationName)."
+        }
+        session.start(candidates: plan.candidates, extraCost: plan.extraCost, provider: provider, isDemo: isDemo)
+        self.session = session
+        instructionFocused = true
     }
 
     private func continueInside() {

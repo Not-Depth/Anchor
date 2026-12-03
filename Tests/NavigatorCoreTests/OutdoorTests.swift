@@ -224,8 +224,9 @@ final class OutdoorTests: XCTestCase {
         XCTAssertEqual(rerouted.count, 2)
         XCTAssertEqual(navigator.state, .navigating)
         XCTAssertEqual(navigator.route?.destination.nodeID, "davis_east_door")
-        XCTAssertEqual(navigator.route?.progress(of: off).offRoute ?? 99, 0, accuracy: 13,
-                       "new route starts on the walkway nearest the new position")
+        XCTAssertEqual(navigator.route?.progress(of: off).offRoute ?? 99, 0, accuracy: 0.01,
+                       "the new route starts where they are and leads back to the walkway")
+        XCTAssertEqual(rerouted.last, "Walk south about 10 meters, then turn left.")
     }
 
     func testBackOnRouteResetsTheOffRouteCount() {
@@ -298,5 +299,73 @@ final class OutdoorTests: XCTestCase {
         XCTAssertFalse(limiter.allow("Recalculating.", now: 7.9))
         XCTAssertTrue(limiter.allow("Turn right now.", now: 7.9))
         XCTAssertTrue(limiter.allow("Recalculating.", now: 8))
+    }
+
+    // MARK: Demo walk
+
+    /// Runs readings through the filter and the navigator, like NavigationSession does.
+    private func run(_ readings: [LocationReading], candidates: [CampusGraph.Destination]) -> (said: [String], state: OutdoorNavigator.State) {
+        var filter = LocationFilter()
+        var navigator = OutdoorNavigator(graph: graph, candidates: candidates)
+        var limiter = SpeechRepeatLimiter()
+        var said = navigator.start(now: 0)
+        for (i, reading) in readings.enumerated() {
+            guard filter.add(reading) || filter.localPosition == nil else { continue }
+            said += navigator.update(position: filter.localPosition, now: Double(i + 1))
+                .filter { limiter.allow($0, now: Double(i + 1)) }
+            if navigator.state == .arrived { break }
+        }
+        return (said, navigator.state)
+    }
+
+    func testDemoWalkReachesTheEastEntrance() throws {
+        let east = [graph.destination("davis_east_door")!]
+        let route = try XCTUnwrap(DemoWalk.route(graph: graph, candidates: east))
+        let result = run(DemoWalk.readings(along: DemoWalk.path(along: route, detour: false)), candidates: east)
+        XCTAssertEqual(result.state, .arrived)
+        XCTAssertEqual(result.said.first, "Finding your position.")
+        XCTAssertFalse(result.said.contains("Recalculating."))
+        XCTAssertEqual(result.said.last, "You've arrived at the Davis Hall east entrance.")
+        XCTAssertTrue(result.said.contains("In 20 meters, turn right."))
+    }
+
+    func testDemoDetourRecalculatesOnceAndStillArrives() throws {
+        let east = [graph.destination("davis_east_door")!]
+        let route = try XCTUnwrap(DemoWalk.route(graph: graph, candidates: east))
+        let path = DemoWalk.path(along: route, detour: true)
+        XCTAssertEqual(path.map { route.progress(of: $0).offRoute }.max() ?? 0, 12, accuracy: 0.1)
+        for seed: UInt64 in [1, 2, 3, 2026] {
+            let result = run(DemoWalk.readings(along: path, seed: seed), candidates: east)
+            XCTAssertEqual(result.state, .arrived, "seed \(seed): \(result.said)")
+            XCTAssertEqual(result.said.filter { $0 == "Recalculating." }.count, 1, "seed \(seed): \(result.said)")
+        }
+    }
+
+    func testDemoWalkMovesAt1Point4MetersPerSecond() throws {
+        let route = try XCTUnwrap(DemoWalk.route(graph: graph, candidates: graph.destinations))
+        let path = DemoWalk.path(along: route, detour: false)
+        XCTAssertEqual(path.count, Int((route.length / 1.4).rounded(.up)) + 1)
+        for (a, b) in zip(path, path.dropFirst()) {
+            XCTAssertLessThanOrEqual(Geo.distance(a, b), 1.4 + 1e-9, "never faster than walking pace")
+        }
+        let readings = DemoWalk.readings(along: path)
+        for (point, reading) in zip(path, readings) {
+            let noise = Geo.local(reading.position) - point
+            XCTAssertLessThanOrEqual(max(abs(noise.x), abs(noise.y)), DemoWalk.noise + 1e-6)
+        }
+    }
+
+    /// DavisDemoWalk.gpx must match the demo walk. To regenerate it after changing the
+    /// walkway data: ANCHOR_WRITE_GPX=1 swift test --filter testDemoGPXIsUpToDate
+    func testDemoGPXIsUpToDate() throws {
+        let east = [graph.destination("davis_east_door")!]
+        let route = try XCTUnwrap(DemoWalk.route(graph: graph, candidates: east))
+        let gpx = DemoWalk.gpx(along: DemoWalk.path(along: route, detour: true),
+                               startTime: Date(timeIntervalSince1970: 1_796_396_400))  // Dec 4 2026, 15:00 UTC
+        let file = TestSupport.repositoryFile("UBAccessNavigator/Resources/DavisDemoWalk.gpx")
+        if ProcessInfo.processInfo.environment["ANCHOR_WRITE_GPX"] == "1" {
+            try gpx.write(to: file, atomically: true, encoding: .utf8)
+        }
+        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), gpx)
     }
 }

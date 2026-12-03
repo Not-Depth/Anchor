@@ -108,3 +108,30 @@ final class LocationTracker {
         lastReadingAccuracy = nil
     }
 }
+
+/// Replays the scripted demo walk (see `DemoWalk`): one position per second, with
+/// GPS-like noise, as if the person were walking the route.
+struct DemoLocationProvider: LocationProviding {
+    let readings: [LocationReading]
+
+    func locations() -> AsyncStream<CLLocation> {
+        let readings = readings
+        return AsyncStream { continuation in
+            let task = Task {
+                // A moment for the opening announcement before the first position.
+                try? await Task.sleep(for: .seconds(3))
+                for reading in readings {
+                    try? await Task.sleep(for: .seconds(DemoWalk.interval))
+                    if Task.isCancelled { break }
+                    continuation.yield(CLLocation(
+                        coordinate: CLLocationCoordinate2D(latitude: reading.position.latitude,
+                                                           longitude: reading.position.longitude),
+                        altitude: 0, horizontalAccuracy: reading.accuracy, verticalAccuracy: -1,
+                        timestamp: Date()))
+                }
+                continuation.finish()
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+}

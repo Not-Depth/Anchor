@@ -18,6 +18,8 @@ final class AppSettings {
         static let speechVoice = "settings.speechVoice"
         static let floorDetection = "settings.floorDetection"
         static let hasSeenFloorIntro = "settings.hasSeenFloorIntro"
+        static let demoWalk = "settings.demoWalk"
+        static let demoWalkDetour = "settings.demoWalkDetour"
     }
 
     /// Which voice speaks directions and alerts when VoiceOver is off.
@@ -92,6 +94,15 @@ final class AppSettings {
         didSet { defaults.set(hasSeenFloorIntro, forKey: Key.hasSeenFloorIntro) }
     }
 
+    /// Demo: outdoor guidance follows a scripted walk instead of GPS.
+    var demoWalk: Bool {
+        didSet { defaults.set(demoWalk, forKey: Key.demoWalk) }
+    }
+    /// Demo: the scripted walk wanders off the walkway once, to show re-routing.
+    var demoWalkDetour: Bool {
+        didSet { defaults.set(demoWalkDetour, forKey: Key.demoWalkDetour) }
+    }
+
     var anyNearbyAlertsEnabled: Bool { nearbyAudioAlerts || nearbyHapticAlerts }
 
     init(defaults: UserDefaults = .standard) {
@@ -108,6 +119,8 @@ final class AppSettings {
             Key.speechVoice: SpeechVoice.anchor.rawValue,
             Key.floorDetection: true,
             Key.hasSeenFloorIntro: false,
+            Key.demoWalk: false,
+            Key.demoWalkDetour: true,
         ])
         spokenDirections = defaults.bool(forKey: Key.spokenDirections)
         speechVoice = defaults.string(forKey: Key.speechVoice).flatMap(SpeechVoice.init(rawValue:)) ?? .anchor
@@ -118,5 +131,7 @@ final class AppSettings {
         cameraDuringRoutes = defaults.bool(forKey: Key.cameraDuringRoutes)
         floorDetection = defaults.bool(forKey: Key.floorDetection)
         hasSeenFloorIntro = defaults.bool(forKey: Key.hasSeenFloorIntro)
+        demoWalk = defaults.bool(forKey: Key.demoWalk)
+        demoWalkDetour = defaults.bool(forKey: Key.demoWalkDetour)
     }
 }

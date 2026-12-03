@@ -53,7 +53,9 @@ final class NavigationSession {
         usingDemoWalk = isDemo
         tracker.reset()
         var navigator = OutdoorNavigator(graph: graph, candidates: candidates, extraCost: extraCost)
-        say(navigator.start(now: now))
+        let opening = navigator.start(now: now)
+        // Never let a scripted walk pass for real GPS.
+        say(isDemo ? ["Demo walk, not real GPS."] + opening : opening)
         self.navigator = navigator
         sync()
 
