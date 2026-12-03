@@ -159,7 +159,17 @@ struct NearbyView: View {
         DepthCameraView { session in vm.sessionReady(session) }
             // The image carries no information beyond the reading and warnings on top of it.
             .accessibilityHidden(true)
+            .overlay { boxesLayer }
         #endif
+    }
+
+    /// Labeled boxes around what LiDAR and Vision found, lined up with the camera view.
+    private var boxesLayer: some View {
+        GeometryReader { geometry in
+            ObjectBoxesOverlay(boxes: vm.currentBoxes)
+                .onAppear { vm.updateViewport(size: geometry.size) }
+                .onChange(of: geometry.size) { _, size in vm.updateViewport(size: size) }
+        }
     }
 
     /// Marks the analyzed region: about the center 30% of the view. It turns orange inside

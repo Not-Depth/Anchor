@@ -23,12 +23,13 @@ See **[web/README.md](web/README.md)** for Windows troubleshooting, team setup, 
 
 ## Native iPhone version
 
-A native iPhone app (Swift, SwiftUI) with three tabs:
+A native iPhone app (Swift, SwiftUI) with three tabs. Each launch opens with a short animation of the Anchor logo drawing itself, ending with "anchor" in the logo's own lettering (traced from the artwork as a vector shape) (about 2 s; tap to skip; a still logo for 0.8 s instead with Reduce Motion or VoiceOver on).
 
 - **Routes**: pick a starting point and destination. Review the route, then follow landmark-based steps that you confirm one at a time. **When guidance starts, the LiDAR camera turns on** above the steps and Anchor says "Camera is on. Anchor will warn you about obstacles in your path." It then gives the same path-aware warnings as Nearby while you walk (Settings → Obstacle camera during routes; on by default, LiDAR iPhones only).
 - **Nearby** (experimental): a full-screen camera with ARKit LiDAR depth, in one of two modes (Settings → Warn about):
   - **Things in my path** (default): warns only about what you are walking toward, for example "Pole ahead, 2 meters." or "Stop. Wall right in front of you.", and about people about to cross your path ("Person approaching."). Standing still it stays quiet, unless you turn sharply or lunge: then it says what is now in front of you. See [Path-aware warnings](#path-aware-warnings).
   - **Anything in front**: the nearest surface in the center of the view, "Warning, object 1.2 meters away.", adding "Back up." within 0.5 m.
+  - In both modes, everything found within 5 m gets a **labeled box on the camera view** that follows it, like a hit box in a game ("Pole · 1.8 m", "Person · 2.4 m"): orange if it's in your path, cyan otherwise. The boxes are visual only; warnings are spoken.
 - **Settings**: independent switches for spoken directions and nearby audio/haptic alerts, the Nearby mode, the alert distance (default 1.5 m) and the obstacle camera during routes. These are saved on the device. During a route, camera warnings are spoken when Speak directions is on and always vibrate.
 
 > **The map is drafted from UB's Davis Hall floor plans (dated July 2014) and has not been checked on site.** It covers the public areas of floors 1–3: both entrances, the main hallways and corridors, elevators, stairwells, restrooms, lounges and the larger classrooms. Distances are estimates measured off the plans. Every route screen says "Drafted from floor plans", and each route carries one "Before you go" warning that doors may be locked and rooms may have changed. The floor plan PDFs are not in the repo.
@@ -39,7 +40,8 @@ A native iPhone app (Swift, SwiftUI) with three tabs:
 
 | Part | Status |
 |---|---|
-| `Core/` (map model, validation, Dijkstra, guidance, depth math, alert logic, path-aware warnings, spoken phrases, floor-change logic) | Compiled with Swift 6.0.3 on Linux. **110 unit tests pass** (`swift test`), including the recorded voice clip check. The path-aware tests render synthetic LiDAR frames of walls, poles, rocks and steps. |
+| `Core/` (map model, validation, Dijkstra, guidance, depth math, alert logic, path-aware warnings, spoken phrases, floor-change logic) | Compiled with Swift 6.0.3 on Linux. **113 unit tests pass** (`swift test`), including the recorded voice clip check. The path-aware tests render synthetic LiDAR frames of walls, poles, rocks and steps. |
+| Launch animation | **Not seen on an iPhone yet.** The logo was redrawn as vector shapes and checked against the original artwork (97% overlap); the timing was previewed in a browser copy of the animation. |
 | Path-aware Nearby on a real iPhone | **Not tried yet.** The ARKit, Vision and view-model code was type-checked on Linux against stand-ins for ARKit, Vision and AVFoundation. Walk it once before relying on it; "Anything in front" is still there as a fallback. |
 | `campus_map.json` (Davis Hall) | Loads and passes all validation rules, and every one of its 500+ start/destination routes is found without passing through a room (checked by the tests). **Not walked on site yet**: arrival cues, left/right wording and door positions come from the 2014 plans. |
 | `UBAccessNavigator.xcodeproj` | Written by hand in Xcode 16's project format. Parsed and every internal reference checked, but **not yet opened in Xcode**. |
@@ -177,8 +179,10 @@ All of this is plain Swift in `Core/Depth/` (`PathGeometry`, `PathScene`, `PathA
 3. **Short-lived map.** Points between 8 cm and 2 m above the floor go into a 10 cm floor-plan grid that forgets each cell 3 s after it was last seen. Things stay known for a moment after they leave the camera view, so a sudden turn toward a post you passed is still caught.
 4. **Walking direction.** ARKit's position over the last 0.6 s gives speed and direction (the phone can point slightly off to the side). Turning faster than about 115°/s, or speeding up by 0.7 m/s within half a second, counts as a sudden movement.
 5. **Corridor.** The nearest map cell in a 70 cm wide corridor along the walking direction is the hazard. Its kind comes from its shape: low and wide = step; low = something on the floor; wide and tall = wall; narrow and tall = pole; otherwise obstacle.
-6. **People.** Vision finds people about 3 times a second; their depth gives a position, and a tracker gives their walking speed. Someone whose predicted path comes within 70 cm of yours in the next 3 s is announced, whether you are walking or not.
+6. **People.** Vision finds people about 5 times a second; their depth gives a position, and a tracker gives their walking speed. Someone whose predicted path comes within 70 cm of yours in the next 3 s is announced, whether you are walking or not.
 7. **What gets said.** While walking, warnings start at the alert distance or 2 seconds of walking, whichever is further (up to 3.5 m). The same warning repeats at most every 3 s and only if it got closer; within 0.75 m it becomes "Stop." Standing still, only people on a collision course and what is in front of you right after a sudden movement are announced.
+
+8. **Boxes.** Touching map cells are grouped into objects, each named from its size with the same rules, and matched to the previous frame's objects so they keep their id. Each object's 3D box is projected onto the camera view with ARKit's `projectPoint`, and the rectangle around it is drawn with its name and distance.
 
 Limits: it only knows what the camera has seen, ramps can look like steps, kinds are rough guesses, and LiDAR misses glass and some thin or dark objects. Drop-offs (stairs down, curbs going down) are not detected.
 

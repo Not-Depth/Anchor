@@ -394,6 +394,48 @@ final class PathSceneTests: XCTestCase {
     }
 }
 
+// MARK: - Boxes around what is seen
+
+final class SeenObjectTests: XCTestCase {
+    func testToCameraUndoesToWorld() {
+        let pose = SyntheticScene.pose(at: WorldPoint(x: 1, y: 1.4, z: -2), yawDegrees: 30, pitchDownDegrees: 25)
+        let world = pose.toWorld(x: 0.3, y: -0.2, z: -2.5)
+        let back = pose.toCamera(world)
+        XCTAssertEqual(back.x, 0.3, accuracy: 1e-4)
+        XCTAssertEqual(back.y, -0.2, accuracy: 1e-4)
+        XCTAssertEqual(back.z, -2.5, accuracy: 1e-4)
+    }
+
+    func testEverythingNearbyGetsALabeledBoxThatKeepsItsID() throws {
+        var path = PathScene()
+        // A pole ahead and a wall off to the left, out of the path.
+        let scene = SyntheticScene(shapes: [
+            .pole(x: 0.1, z: -3.2, radius: 0.08, height: 3),
+            .box(min: WorldPoint(x: -3.0, y: 0, z: -4.2), max: WorldPoint(x: -0.9, y: 2.5, z: -4.0)),
+        ])
+        let snapshots = walk(scene, from: WorldPoint(x: 0, y: 1.4, z: 0), velocity: FloorVector(x: 0, z: -0.8),
+                             seconds: 1.5, into: &path)
+        let last = try XCTUnwrap(snapshots.last)
+        let pole = try XCTUnwrap(last.objects.first { $0.kind == .pole })
+        XCTAssertTrue(pole.inPath)
+        XCTAssertEqual(pole.distance, 2.0, accuracy: 0.3)
+        XCTAssertGreaterThan(pole.maximum.y - pole.minimum.y, 1.0)
+        let wall = try XCTUnwrap(last.objects.first { $0.kind == .wall })
+        XCTAssertFalse(wall.inPath)
+        // The same pole keeps the same id from frame to frame, so its box can follow it.
+        let earlier = try XCTUnwrap(snapshots[snapshots.count - 4].objects.first { $0.kind == .pole })
+        XCTAssertEqual(earlier.id, pole.id)
+        XCTAssertEqual(PathHazard.Kind.floorObject.boxLabel, "Floor object")
+    }
+
+    func testPeopleGetAStandingHeightBox() throws {
+        var tracker = PersonTracker()
+        tracker.update(detections: [FloorVector(x: 0, z: -3)], time: 0)
+        let person = try XCTUnwrap(tracker.people.first)
+        XCTAssertNotNil(PersonTracker.threat(from: person, userPosition: .zero, userVelocity: FloorVector(x: 0, z: -1)))
+    }
+}
+
 // MARK: - What gets said
 
 final class PathAlertPolicyTests: XCTestCase {

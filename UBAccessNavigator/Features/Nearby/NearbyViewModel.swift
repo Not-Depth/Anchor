@@ -1,6 +1,7 @@
 import AVFoundation
 import Foundation
 import Observation
+import UIKit
 #if !targetEnvironment(simulator)
 import ARKit
 #endif
@@ -39,6 +40,8 @@ final class NearbyViewModel {
     private(set) var latestReading: DepthReading?
     /// What is in the walking path, for "Things in my path" mode.
     private(set) var latestSnapshot: PathSnapshot?
+    /// Boxes around what was seen, in camera-view points (from the latest snapshot).
+    private(set) var latestBoxes: [ObjectBox] = []
     /// Refreshed by the tick loop, so "too old" readings disappear from the screen even
     /// when no new frames arrive.
     private(set) var now: TimeInterval = ProcessInfo.processInfo.systemUptime
@@ -71,6 +74,7 @@ final class NearbyViewModel {
         #if !targetEnvironment(simulator)
         controller.onReading = { [weak self] reading in self?.latestReading = reading }
         controller.onSnapshot = { [weak self] snapshot in self?.latestSnapshot = snapshot }
+        controller.onBoxes = { [weak self] boxes in self?.latestBoxes = boxes }
         controller.onEvent = { [weak self] event in self?.handle(event) }
         #endif
     }
@@ -90,6 +94,21 @@ final class NearbyViewModel {
     var currentSnapshot: PathSnapshot? {
         guard let snapshot = latestSnapshot, now - snapshot.time <= Self.maxReadingAge else { return nil }
         return snapshot
+    }
+
+    /// Boxes to draw over the camera, or none if the latest snapshot is too old.
+    var currentBoxes: [ObjectBox] {
+        currentSnapshot == nil ? [] : latestBoxes
+    }
+
+    /// The camera view changed size (or the phone rotated): boxes are placed for this view.
+    func updateViewport(size: CGSize) {
+        #if !targetEnvironment(simulator)
+        let scene = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .first { $0.activationState == .foregroundActive }
+        controller.viewport.value = CameraViewport(size: size, orientation: scene?.interfaceOrientation ?? .portrait)
+        #endif
     }
 
     /// The warning the path mode would give right now (shown on screen even when audio
@@ -167,6 +186,7 @@ final class NearbyViewModel {
     private func beginRunning() {
         latestReading = nil
         latestSnapshot = nil
+        latestBoxes = []
         alertPolicy.reset()
         pathPolicy.reset()
         haptics.prepare()
@@ -182,6 +202,7 @@ final class NearbyViewModel {
         stopTicking()
         latestReading = nil
         latestSnapshot = nil
+        latestBoxes = []
         if state == .running || state == .interrupted {
             state = .idle
         }

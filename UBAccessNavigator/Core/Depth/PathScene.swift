@@ -184,6 +184,11 @@ struct PathHazard: Equatable {
         case obstacle
         case person
 
+        /// Short label for the box drawn around it on the camera view.
+        var boxLabel: String {
+            self == .floorObject ? "Floor object" : name
+        }
+
         /// How the kind is spoken and shown, e.g. "Wall".
         var name: String {
             switch self {
@@ -226,6 +231,16 @@ enum PathHazardFinder {
         return PathHazard(kind: kind, distance: Double(max(0, nearest.along - margin)))
     }
 
+    /// The kind for a given width and height (meters): the same rules for things in the
+    /// path and for the boxes drawn around everything seen.
+    static func kind(width: Float, top: Float) -> PathHazard.Kind {
+        if top <= 0.3 && width >= 0.9 { return .step }
+        if top <= 0.5 { return .floorObject }
+        if width >= 1.0 && top >= 1.0 { return .wall }
+        if width <= 0.35 && top >= 1.0 { return .pole }
+        return .obstacle
+    }
+
     /// Judges the kind from the shape around the nearest point: how wide the thing is
     /// across the path and how high it reaches.
     static func classify(map: ObstacleMap, origin: FloorVector, heading: FloorVector,
@@ -259,11 +274,136 @@ enum PathHazardFinder {
         let width = Float(high - low + 1) * binSize
         let top = (low...high).compactMap { topByBin[$0] }.max() ?? 0
 
-        if top <= 0.3 && width >= 0.9 { return .step }
-        if top <= 0.5 { return .floorObject }
-        if width >= 1.0 && top >= 1.0 { return .wall }
-        if width <= 0.35 && top >= 1.0 { return .pole }
-        return .obstacle
+        return kind(width: width, top: top)
+    }
+}
+
+// MARK: Everything seen (for boxes on the camera view)
+
+/// Something LiDAR or Vision has found near the person, with a box around it in the world.
+struct SeenObject: Equatable, Identifiable {
+    /// Stays the same while the object is followed from frame to frame.
+    var id: Int
+    var kind: PathHazard.Kind
+    /// Meters, along the floor, from the person to its nearest part.
+    var distance: Double
+    /// Opposite corners of the box around it, in world space.
+    var minimum: WorldPoint
+    var maximum: WorldPoint
+    /// In the walking path (or, for a person, about to cross it).
+    var inPath: Bool
+
+    /// The 8 corners of the box.
+    var corners: [WorldPoint] {
+        [minimum.x, maximum.x].flatMap { x in
+            [minimum.y, maximum.y].flatMap { y in
+                [minimum.z, maximum.z].map { z in WorldPoint(x: x, y: y, z: z) }
+            }
+        }
+    }
+}
+
+enum ObjectFinder {
+    /// Only things within this many meters get a box.
+    static let range: Float = 5.0
+
+    struct Found: Equatable {
+        var kind: PathHazard.Kind
+        var distance: Float
+        var center: FloorVector
+        var minimum: WorldPoint
+        var maximum: WorldPoint
+        var inPath: Bool
+    }
+
+    /// Groups touching map cells into objects and gives each a kind from its size.
+    static func objects(in map: ObstacleMap, floorHeight: Float, origin: FloorVector,
+                        heading: FloorVector?, lookAhead: Float) -> [Found] {
+        let solid = map.cells.filter { $0.value.hits >= PathHazardFinder.minimumHits }
+        var unvisited = Set(solid.keys.filter { (map.center(of: $0) - origin).length <= range })
+        var found: [Found] = []
+        while let seed = unvisited.first {
+            unvisited.remove(seed)
+            var group = [seed]
+            var queue = [seed]
+            while let key = queue.popLast() {
+                for dx in -1...1 {
+                    for dz in -1...1 where dx != 0 || dz != 0 {
+                        let next = ObstacleMap.Key(x: key.x + Int32(dx), z: key.z + Int32(dz))
+                        if unvisited.remove(next) != nil {
+                            group.append(next)
+                            queue.append(next)
+                        }
+                    }
+                }
+            }
+            guard group.count >= 2 else { continue }  // a single cell is usually noise
+
+            let centers = group.map { map.center(of: $0) }
+            let cells = group.compactMap { solid[$0] }
+            let half = map.cellSize / 2
+            let minX = centers.map(\.x).min()! - half, maxX = centers.map(\.x).max()! + half
+            let minZ = centers.map(\.z).min()! - half, maxZ = centers.map(\.z).max()! + half
+            let bottom = cells.map(\.bottom).min() ?? 0
+            let top = cells.map(\.top).max() ?? 0
+            let width = max(maxX - minX, maxZ - minZ)
+            let distance = max(0, (centers.map { ($0 - origin).length }.min() ?? 0) - half)
+
+            var inPath = false
+            if let heading {
+                let right = heading.right
+                inPath = centers.contains { center in
+                    let offset = center - origin
+                    let along = offset.dot(heading)
+                    return along > 0.15 && along - half <= lookAhead && abs(offset.dot(right)) <= PathHazardFinder.halfWidth + half
+                }
+            }
+            found.append(Found(
+                kind: PathHazardFinder.kind(width: width, top: top),
+                distance: distance,
+                center: FloorVector(x: (minX + maxX) / 2, z: (minZ + maxZ) / 2),
+                minimum: WorldPoint(x: minX, y: floorHeight + bottom, z: minZ),
+                maximum: WorldPoint(x: maxX, y: floorHeight + top, z: maxZ),
+                inPath: inPath))
+        }
+        return found.sorted { $0.distance < $1.distance }
+    }
+}
+
+/// Gives objects found in each frame the same id as the matching object in the frame
+/// before, so their boxes move smoothly instead of popping.
+struct ObjectTracker {
+    /// An object whose center moved less than this since the last frame is the same object.
+    var matchDistance: Float = 0.6
+    private var previous: [(id: Int, center: FloorVector, kind: PathHazard.Kind)] = []
+    private var nextID = 1
+
+    mutating func reset() {
+        previous = []
+        nextID = 1
+    }
+
+    mutating func assignIDs(_ objects: [ObjectFinder.Found]) -> [Int] {
+        var available = previous
+        var ids: [Int] = []
+        var current: [(id: Int, center: FloorVector, kind: PathHazard.Kind)] = []
+        for object in objects {
+            let match = available.indices.min {
+                (available[$0].center - object.center).length < (available[$1].center - object.center).length
+            }
+            let id: Int
+            if let match, (available[match].center - object.center).length <= matchDistance {
+                id = available[match].id
+                available.remove(at: match)
+            } else {
+                id = nextID
+                nextID += 1
+            }
+            ids.append(id)
+            current.append((id, object.center, object.kind))
+        }
+        previous = current
+        return ids
     }
 }
 
@@ -357,6 +497,8 @@ struct PathSnapshot: Equatable {
     /// False until a floor plane or enough floor points have been seen. Until then, low
     /// things on the floor can't be told apart from the floor and aren't reported.
     var floorKnown: Bool
+    /// Everything within a few meters, for the boxes on the camera view. People first.
+    var objects: [SeenObject] = []
 }
 
 /// Combines the map, motion and people into a snapshot for each depth frame.
@@ -371,6 +513,7 @@ struct PathScene {
     private(set) var motion = MotionTracker()
     private(set) var obstacles = ObstacleMap()
     private(set) var people = PersonTracker()
+    private var objectIDs = ObjectTracker()
     private var floorHeight: Float?
     private var personBoxes: [PixelRect] = []
     private var personBoxesTime: TimeInterval = -.infinity
@@ -379,6 +522,7 @@ struct PathScene {
         motion.reset()
         obstacles.reset()
         people.reset()
+        objectIDs.reset()
         floorHeight = nil
         personBoxes = []
         personBoxesTime = -.infinity
@@ -432,11 +576,30 @@ struct PathScene {
         let hazard = motionState.heading.flatMap {
             PathHazardFinder.nearest(in: obstacles, from: camera.flat, heading: $0, lookAhead: Self.lookAhead)
         }
-        let threat = people.people
-            .compactMap { PersonTracker.threat(from: $0, userPosition: camera.flat, userVelocity: motionState.velocity) }
-            .min { $0.distance < $1.distance }
+        let threats = people.people.map {
+            PersonTracker.threat(from: $0, userPosition: camera.flat, userVelocity: motionState.velocity)
+        }
+        let threat = threats.compactMap { $0 }.min { $0.distance < $1.distance }
+
+        // Boxes: people (a standing-height box around each), then everything on the map.
+        var objects: [SeenObject] = []
+        for (person, personThreat) in zip(people.people, threats) {
+            let r = PersonTracker.bodyRadius
+            objects.append(SeenObject(
+                id: -person.id, kind: .person,
+                distance: Double(max(0, (person.position - camera.flat).length - r)),
+                minimum: WorldPoint(x: person.position.x - r, y: floor, z: person.position.z - r),
+                maximum: WorldPoint(x: person.position.x + r, y: floor + 1.75, z: person.position.z + r),
+                inPath: personThreat != nil))
+        }
+        let found = ObjectFinder.objects(in: obstacles, floorHeight: floor, origin: camera.flat,
+                                         heading: motionState.heading, lookAhead: Self.lookAhead)
+        for (object, id) in zip(found, objectIDs.assignIDs(found)) {
+            objects.append(SeenObject(id: id, kind: object.kind, distance: Double(object.distance),
+                                      minimum: object.minimum, maximum: object.maximum, inPath: object.inPath))
+        }
 
         return PathSnapshot(time: time, motion: motionState, hazard: hazard, personThreat: threat,
-                            peopleTracked: people.people.count, floorKnown: floorKnown)
+                            peopleTracked: people.people.count, floorKnown: floorKnown, objects: objects)
     }
 }

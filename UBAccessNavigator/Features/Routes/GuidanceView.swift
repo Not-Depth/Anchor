@@ -127,6 +127,13 @@ struct GuidanceView: View {
                     ZStack(alignment: .bottom) {
                         DepthCameraView { session in nearby.sessionReady(session) }
                             .accessibilityHidden(true)
+                            .overlay {
+                                GeometryReader { geometry in
+                                    ObjectBoxesOverlay(boxes: nearby.currentBoxes)
+                                        .onAppear { nearby.updateViewport(size: geometry.size) }
+                                        .onChange(of: geometry.size) { _, size in nearby.updateViewport(size: size) }
+                                }
+                            }
                         if nearby.state == .interrupted {
                             cameraStrip("Camera paused by the system", color: Color.gray)
                         } else if let warning = nearby.currentPathWarning {
