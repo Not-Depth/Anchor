@@ -175,16 +175,24 @@ struct DepthFrame {
     /// Every `step`-th pixel in each direction that has a usable depth, as world points.
     /// Pixels inside `excluded` (people) are left out.
     func worldPoints(step: Int, excluding excluded: [PixelRect] = []) -> [WorldPoint] {
+        rankedWorldPoints(step: step, excluding: excluded).points
+    }
+
+    /// Like `worldPoints`, plus whether each point had ARKit's high confidence.
+    func rankedWorldPoints(step: Int, excluding excluded: [PixelRect] = []) -> (points: [WorldPoint], highConfidence: [Bool]) {
         var points: [WorldPoint] = []
+        var high: [Bool] = []
         points.reserveCapacity((width / step + 1) * (height / step + 1))
+        high.reserveCapacity(points.capacity)
         for y in stride(from: step / 2, to: height, by: step) {
             for x in stride(from: step / 2, to: width, by: step) {
                 guard !excluded.contains(where: { $0.contains(x: x, y: y) }),
                       let depth = depth(x: x, y: y) else { continue }
                 points.append(worldPoint(x: Float(x), y: Float(y), depth: depth))
+                high.append(confidences.map { (DepthConfidence(rawValue: $0[y * width + x]) ?? .low) >= .high } ?? false)
             }
         }
-        return points
+        return (points, high)
     }
 
     /// The median usable depth inside a rectangle, or nil if fewer than a few pixels

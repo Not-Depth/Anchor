@@ -15,6 +15,9 @@ private struct SyntheticScene {
 
     var floorHeight: Float = 0
     var shapes: [Shape] = []
+    /// ARKit confidence given to depth that lands on a shape (the floor is always high).
+    /// Medium imitates glare and reflections on a shiny floor.
+    var shapeConfidence: UInt8 = 2
 
     static let width = 256
     static let height = 192
@@ -45,6 +48,7 @@ private struct SyntheticScene {
         let c = pose.columns
         let origin = pose.position
         var depths = [Float](repeating: 0, count: Self.width * Self.height)
+        var confidences = [UInt8](repeating: 2, count: depths.count)
         for v in 0..<Self.height {
             for u in 0..<Self.width {
                 // Ray with a z-depth of 1 in camera space, turned into the world.
@@ -53,11 +57,15 @@ private struct SyntheticScene {
                 let direction = WorldPoint(x: c[0] * cx + c[4] * cy - c[8],
                                            y: c[1] * cx + c[5] * cy - c[9],
                                            z: c[2] * cx + c[6] * cy - c[10])
-                depths[v * Self.width + u] = hit(from: origin, direction: direction) ?? 0
+                let depth = hit(from: origin, direction: direction) ?? 0
+                depths[v * Self.width + u] = depth
+                if depth > 0, origin.y + direction.y * depth > floorHeight + 0.01 {
+                    confidences[v * Self.width + u] = shapeConfidence
+                }
             }
         }
         return DepthFrame(width: Self.width, height: Self.height, depths: depths,
-                          confidences: [UInt8](repeating: 2, count: depths.count),
+                          confidences: confidences,
                           intrinsics: k, pose: pose, timestamp: time)
     }
 
@@ -229,8 +237,10 @@ final class MotionTrackerTests: XCTestCase {
 
 final class PathHazardTests: XCTestCase {
     /// Fills a block of the map with points, several per cell, seen at `time`.
+    /// Adds a block of points, seen in `frames` frames a tenth of a second apart (enough by
+    /// default for even low things to count).
     private func block(_ map: inout ObstacleMap, x: ClosedRange<Float>, z: ClosedRange<Float>,
-                       heights: ClosedRange<Float>, time: TimeInterval = 0) {
+                       heights: ClosedRange<Float>, time: TimeInterval = 0, frames: Int = ObstacleMap.lowObjectFrames) {
         var points: [WorldPoint] = []
         for x in stride(from: x.lowerBound, through: x.upperBound, by: 0.03) {
             for z in stride(from: z.lowerBound, through: z.upperBound, by: 0.03) {
@@ -239,7 +249,9 @@ final class PathHazardTests: XCTestCase {
                 }
             }
         }
-        map.add(points, floorHeight: 0, time: time)
+        for frame in 0..<frames {
+            map.add(points, floorHeight: 0, time: time + Double(frame) / 10)
+        }
     }
 
     private func nearest(_ map: ObstacleMap, lookAhead: Float = 4) -> PathHazard? {
@@ -273,6 +285,26 @@ final class PathHazardTests: XCTestCase {
         var map = ObstacleMap()
         block(&map, x: -0.15...0.15, z: -1.5 ... -1.3, heights: 0.1...0.25)
         XCTAssertEqual(nearest(map)?.kind, .floorObject)
+    }
+
+    func testAGlintOnAShinyFloorIsNotAnObject() {
+        // A reflection: low, and only there for a frame or two before it moves.
+        var map = ObstacleMap()
+        block(&map, x: -0.15...0.15, z: -1.5 ... -1.3, heights: 0.1...0.25, frames: 2)
+        XCTAssertNil(nearest(map))
+        // A glint that wanders from frame to frame never settles in one place.
+        var wandering = ObstacleMap()
+        for i in 0..<10 {
+            let z = -1.0 - Float(i) * 0.25
+            block(&wandering, x: -0.05...0.05, z: z ... z + 0.05, heights: 0.1...0.15, time: Double(i) / 10, frames: 1)
+        }
+        XCTAssertNil(nearest(wandering))
+    }
+
+    func testTallThingsCountStraightAway() {
+        var map = ObstacleMap()
+        block(&map, x: -0.1...0.1, z: -1.5 ... -1.4, heights: 0.1...1.5, frames: 1)
+        XCTAssertNotNil(nearest(map), "a post doesn't need to be seen for half a second")
     }
 
     func testWideLowEdgeIsAStep() {
@@ -458,6 +490,25 @@ final class PathSceneTests: XCTestCase {
         let scene = SyntheticScene(shapes: [.box(min: WorldPoint(x: -0.15, y: 0, z: -3.1), max: WorldPoint(x: 0.15, y: 0.2, z: -2.8))])
         let snapshots = walk(scene, from: WorldPoint(x: 0, y: 1.4, z: 0), velocity: FloorVector(x: 0, z: -1), seconds: 1.0, into: &path)
         XCTAssertEqual(snapshots.last?.hazard?.kind, .floorObject)
+    }
+
+    func testLowConfidencePointsOnTheFloorAreIgnored() {
+        // The same rock, but its depth comes back with medium confidence, as glare on a
+        // polished floor does: it isn't reported.
+        var path = PathScene()
+        var scene = SyntheticScene(shapes: [.box(min: WorldPoint(x: -0.15, y: 0, z: -3.1), max: WorldPoint(x: 0.15, y: 0.2, z: -2.8))])
+        scene.shapeConfidence = 1
+        let snapshots = walk(scene, from: WorldPoint(x: 0, y: 1.4, z: 0), velocity: FloorVector(x: 0, z: -1), seconds: 1.0, into: &path)
+        XCTAssertNil(snapshots.last?.hazard)
+        XCTAssertTrue(snapshots.last?.objects.isEmpty ?? false)
+    }
+
+    func testTallThingsCountAtMediumConfidence() {
+        var path = PathScene()
+        var scene = SyntheticScene(shapes: [.box(min: WorldPoint(x: -1.5, y: 0, z: -3.1), max: WorldPoint(x: 1.5, y: 2.5, z: -3.0))])
+        scene.shapeConfidence = 1
+        let snapshots = walk(scene, from: WorldPoint(x: 0, y: 1.4, z: 0), velocity: FloorVector(x: 0, z: -1), seconds: 1.0, into: &path)
+        XCTAssertEqual(snapshots.last?.hazard?.kind, .wall)
     }
 
     func testWalkingAlongsideAWallFindsNothingAhead() {
