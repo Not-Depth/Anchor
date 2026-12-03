@@ -1,0 +1,183 @@
+import Foundation
+
+/// Outdoor guidance, one smoothed GPS position at a time.
+///
+/// Feed it a position about once a second with `update(position:now:)`; it returns the
+/// sentences to speak (usually none). It finds where you are on the walkways, plans the
+/// route, tells you each stretch, warns 20 m before a turn, says "Turn right now." at the
+/// turn, re-routes if you wander more than 10 m off for 3 updates in a row, and says when
+/// you've arrived.
+///
+/// Plain Swift, so the whole loop is unit-tested with made-up positions.
+/// The app's NavigationSession feeds it from GPS (or the demo walk) and speaks for it.
+struct OutdoorNavigator {
+    enum State: Equatable {
+        /// Waiting for a position close enough to a walkway.
+        case locating
+        case navigating
+        /// Off route; waiting for a position to plan a new route from.
+        case rerouting
+        case arrived
+    }
+
+    /// Off the route by more than this…
+    static let offRouteDistance = 10.0
+    /// …for this many updates in a row means re-route.
+    static let offRouteUpdates = 3
+    /// Within this of the destination counts as arrived.
+    static let arrivalDistance = 5.0
+    /// While still looking for a position, say "Finding your position." again this often.
+    static let locatingRepeat: TimeInterval = 20
+
+    let graph: CampusGraph
+    /// Where to go. With more than one (for example, both Davis Hall entrances when the
+    /// final destination is a room inside), the first route picks the one with the lowest
+    /// outdoor length plus its `extraCost`, such as the indoor walk from that entrance.
+    let candidates: [CampusGraph.Destination]
+    let extraCost: [String: Double]
+
+    private(set) var state: State = .locating
+    private(set) var route: OutdoorRoute?
+    private(set) var maneuvers: [Maneuver] = []
+    /// The stretch being walked.
+    private(set) var maneuverIndex = 0
+    /// The last sentence that was given, for "Repeat".
+    private(set) var lastInstruction: String?
+    /// Meters left to walk, while navigating.
+    private(set) var remaining: Double?
+
+    private var approachSaid = false
+    private var offRouteCount = 0
+    private var lastLocatingMessage: TimeInterval?
+    private let router: OutdoorRouter
+
+    init(graph: CampusGraph, candidates: [CampusGraph.Destination], extraCost: [String: Double] = [:]) {
+        self.graph = graph
+        self.candidates = candidates
+        self.extraCost = extraCost
+        self.router = OutdoorRouter(graph: graph)
+    }
+
+    /// The destination being guided to, once a route has been chosen.
+    var destination: CampusGraph.Destination? { route?.destination }
+
+    /// The sentence to say when guidance starts, before any position arrives.
+    mutating func start(now: TimeInterval) -> [String] {
+        lastLocatingMessage = now
+        return [say(InstructionBuilder.findingPosition)]
+    }
+
+    /// Handles a new smoothed position (nil if there is none yet). Returns what to say.
+    mutating func update(position: LocalPoint?, now: TimeInterval) -> [String] {
+        switch state {
+        case .arrived:
+            return []
+        case .locating, .rerouting:
+            return planRoute(from: position, now: now)
+        case .navigating:
+            guard let position, let route else { return [] }
+            return follow(route, from: position, now: now)
+        }
+    }
+
+    // MARK: Planning
+
+    private mutating func planRoute(from position: LocalPoint?, now: TimeInterval) -> [String] {
+        let rerouting = state == .rerouting
+        guard let position, let newRoute = bestRoute(from: position) else {
+            // Nothing to route from yet: remind them every so often that Anchor is working.
+            if let last = lastLocatingMessage, now - last < Self.locatingRepeat { return [] }
+            lastLocatingMessage = now
+            return [say(InstructionBuilder.findingPosition)]
+        }
+        lastLocatingMessage = nil
+        begin(newRoute)
+        if Geo.distance(position, newRoute.end) <= Self.arrivalDistance {
+            return arrive(newRoute)
+        }
+        let first = say(InstructionBuilder.walk(maneuvers[0], destination: newRoute.destination))
+        return rerouting ? [InstructionBuilder.recalculating, first] : [first]
+    }
+
+    private func bestRoute(from position: LocalPoint) -> OutdoorRoute? {
+        // Re-routing keeps the destination already chosen, so it doesn't flip mid-walk.
+        let targets = route.map { [$0.destination] } ?? candidates
+        return targets
+            .compactMap { router.route(from: position, to: $0.nodeID) }
+            .min { $0.length + (extraCost[$0.destination.nodeID] ?? 0) < $1.length + (extraCost[$1.destination.nodeID] ?? 0) }
+    }
+
+    private mutating func begin(_ newRoute: OutdoorRoute) {
+        route = newRoute
+        maneuvers = InstructionBuilder.maneuvers(for: newRoute)
+        maneuverIndex = 0
+        approachSaid = maneuvers[0].length < InstructionBuilder.minimumLengthForApproach
+        offRouteCount = 0
+        remaining = newRoute.length
+        state = .navigating
+    }
+
+    // MARK: Following
+
+    private mutating func follow(_ route: OutdoorRoute, from position: LocalPoint, now: TimeInterval) -> [String] {
+        if Geo.distance(position, route.end) <= Self.arrivalDistance {
+            return arrive(route)
+        }
+
+        let progress = route.progress(of: position)
+        remaining = max(route.length - progress.along, 0)
+        if progress.offRoute > Self.offRouteDistance {
+            offRouteCount += 1
+            guard offRouteCount >= Self.offRouteUpdates else { return [] }
+            state = .rerouting
+            lastLocatingMessage = nil
+            let replanned = planRoute(from: position, now: now)
+            if state == .rerouting {
+                // Too far from every walkway to plan from: say so and keep trying.
+                lastInstruction = InstructionBuilder.recalculating
+                return [InstructionBuilder.recalculating] + replanned
+            }
+            return replanned
+        }
+        offRouteCount = 0
+
+        guard maneuverIndex < maneuvers.count - 1, let turn = maneuvers[maneuverIndex].turn else { return [] }
+        let toTurn = maneuvers[maneuverIndex].end - progress.along
+        if toTurn <= InstructionBuilder.turnNowDistance {
+            let next = maneuvers[maneuverIndex + 1]
+            maneuverIndex += 1
+            approachSaid = next.length < InstructionBuilder.minimumLengthForApproach
+            return [say(InstructionBuilder.turnNow(turn, next: next, destination: route.destination))]
+        }
+        if toTurn <= InstructionBuilder.approachDistance, !approachSaid {
+            approachSaid = true
+            return [say(InstructionBuilder.approach(turn))]
+        }
+        return []
+    }
+
+    private mutating func arrive(_ route: OutdoorRoute) -> [String] {
+        state = .arrived
+        remaining = 0
+        return [say(InstructionBuilder.arrived(route.destination))]
+    }
+
+    private mutating func say(_ sentence: String) -> String {
+        lastInstruction = sentence
+        return sentence
+    }
+}
+
+/// Stops the same sentence from being spoken twice within a few seconds (GPS jitter can
+/// otherwise make an instruction bounce).
+struct SpeechRepeatLimiter {
+    var interval: TimeInterval = 8
+    private var lastSpoken: [String: TimeInterval] = [:]
+
+    /// Whether to say `sentence` now. Remembers it if so.
+    mutating func allow(_ sentence: String, now: TimeInterval) -> Bool {
+        if let last = lastSpoken[sentence], now - last < interval { return false }
+        lastSpoken[sentence] = now
+        return true
+    }
+}

@@ -195,4 +195,108 @@ final class OutdoorTests: XCTestCase {
         XCTAssertEqual(filter.localPosition!.x, 3.5, accuracy: 0.01)
         XCTAssertEqual(filter.accuracy!, 2.5, accuracy: 0.01)
     }
+
+    // MARK: Test 7: off route
+
+    private let offRoute = LatLon(43.0031411, -78.7871283)
+
+    private func navigatorToEastDoor() -> OutdoorNavigator {
+        OutdoorNavigator(graph: graph, candidates: [graph.destination("davis_east_door")!])
+    }
+
+    func testOffRoutePointIsAbout12Meters() throws {
+        XCTAssertEqual(try routeToEastDoor().progress(of: Geo.local(offRoute)).offRoute, 12, accuracy: 1)
+    }
+
+    func testThreeOffRouteUpdatesInARowReroute() {
+        var navigator = navigatorToEastDoor()
+        XCTAssertEqual(navigator.start(now: 0), ["Finding your position."])
+        XCTAssertEqual(navigator.update(position: Geo.local(start), now: 1),
+                       ["Walk east about 85 meters, then turn right."])
+        XCTAssertEqual(navigator.state, .navigating)
+
+        let off = Geo.local(offRoute)
+        XCTAssertEqual(navigator.update(position: off, now: 2), [])
+        XCTAssertEqual(navigator.update(position: off, now: 3), [])
+        XCTAssertEqual(navigator.state, .navigating, "one or two off-route updates don't re-route")
+        let rerouted = navigator.update(position: off, now: 4)
+        XCTAssertEqual(rerouted.first, "Recalculating.")
+        XCTAssertEqual(rerouted.count, 2)
+        XCTAssertEqual(navigator.state, .navigating)
+        XCTAssertEqual(navigator.route?.destination.nodeID, "davis_east_door")
+        XCTAssertEqual(navigator.route?.progress(of: off).offRoute ?? 99, 0, accuracy: 13,
+                       "new route starts on the walkway nearest the new position")
+    }
+
+    func testBackOnRouteResetsTheOffRouteCount() {
+        var navigator = navigatorToEastDoor()
+        _ = navigator.update(position: Geo.local(start), now: 0)
+        let off = Geo.local(offRoute)
+        _ = navigator.update(position: off, now: 1)
+        _ = navigator.update(position: off, now: 2)
+        _ = navigator.update(position: Geo.local(start) + LocalPoint(5, 0), now: 3)
+        XCTAssertEqual(navigator.update(position: off, now: 4), [])
+        XCTAssertEqual(navigator.state, .navigating)
+    }
+
+    // MARK: Whole walk
+
+    /// Walks the route at 1.4 m per update and collects everything said.
+    private func walk(_ route: OutdoorRoute, with navigator: inout OutdoorNavigator) -> [String] {
+        var said: [String] = []
+        var t = 0.0
+        var d = 0.0
+        while d <= route.length + 2, navigator.state != .arrived {
+            let i = (route.distances.lastIndex { $0 <= d } ?? 0)
+            let j = min(i + 1, route.points.count - 1)
+            let span = route.distances[j] - route.distances[i]
+            let f = span > 0 ? min((d - route.distances[i]) / span, 1) : 0
+            let p = route.points[i].local + (route.points[j].local - route.points[i].local) * f
+            said += navigator.update(position: p, now: t)
+            d += 1.4
+            t += 1
+        }
+        return said
+    }
+
+    func testWalkingToTheEastEntranceSaysEachStepOnce() throws {
+        var navigator = navigatorToEastDoor()
+        let said = walk(try routeToEastDoor(), with: &navigator)
+        XCTAssertEqual(said, [
+            "Walk east about 85 meters, then turn right.",
+            "In 20 meters, turn right.",
+            "Turn right now. Then in about 20 meters, turn right.",
+            "Turn right now. The Davis Hall east entrance is about 5 meters ahead.",
+            "You've arrived at the Davis Hall east entrance.",
+        ])
+        XCTAssertEqual(navigator.state, .arrived)
+    }
+
+    func testPicksTheEntranceWithTheShortestTotalWalk() {
+        let both = graph.destinations
+        var nearDoor = OutdoorNavigator(graph: graph, candidates: both)
+        _ = nearDoor.update(position: Geo.local(start), now: 0)
+        XCTAssertEqual(nearDoor.destination?.nodeID, "davis_north_door")
+
+        // A long indoor walk from the north entrance makes the east entrance better overall.
+        var inside = OutdoorNavigator(graph: graph, candidates: both, extraCost: ["davis_north_door": 200])
+        _ = inside.update(position: Geo.local(start), now: 0)
+        XCTAssertEqual(inside.destination?.nodeID, "davis_east_door")
+    }
+
+    func testKeepsLookingWhileFarFromEveryWalkway() {
+        var navigator = navigatorToEastDoor()
+        XCTAssertEqual(navigator.start(now: 0), ["Finding your position."])
+        XCTAssertEqual(navigator.update(position: LocalPoint(0, -200), now: 5), [])
+        XCTAssertEqual(navigator.update(position: nil, now: 21), ["Finding your position."])
+        XCTAssertEqual(navigator.state, .locating)
+    }
+
+    func testRepeatLimiterBlocksTheSameSentenceFor8Seconds() {
+        var limiter = SpeechRepeatLimiter()
+        XCTAssertTrue(limiter.allow("Recalculating.", now: 0))
+        XCTAssertFalse(limiter.allow("Recalculating.", now: 7.9))
+        XCTAssertTrue(limiter.allow("Turn right now.", now: 7.9))
+        XCTAssertTrue(limiter.allow("Recalculating.", now: 8))
+    }
 }
