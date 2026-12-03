@@ -47,9 +47,11 @@ struct LaunchAnimationView: View {
                 }
                 .frame(width: 200, height: 200)
 
-                Text("Anchor")
-                    .font(.custom(AppFonts.chewy, size: 48, relativeTo: .largeTitle))
-                    .foregroundStyle(AnchorBrand.navy)
+                // "anchor" in the logo's own lettering.
+                AnchorWordmark()
+                    .fill(AnchorBrand.navy, style: FillStyle(eoFill: true))
+                    .aspectRatio(AnchorWordmark.aspectRatio, contentMode: .fit)
+                    .frame(height: 46)
                     .opacity(showTitle ? 1 : 0)
                     .offset(y: showTitle ? 0 : 12)
             }
