@@ -621,6 +621,9 @@ struct PathSnapshot: Equatable {
     /// One entry per person box passed to `PathScene.process` (nil where their distance
     /// couldn't be measured), in the same order. Kept for frames without a new detection.
     var peopleInView: [PersonInView?] = []
+    /// Where the phone is in ARKit's world (meters), for measuring how far the person has
+    /// walked on hands-free routes.
+    var cameraPosition: WorldPoint? = nil
 }
 
 /// Combines the map, motion and people into a snapshot for each depth frame.
@@ -775,6 +778,6 @@ struct PathScene {
 
         return PathSnapshot(time: time, motion: motionState, hazard: hazard, personThreat: threat,
                             peopleTracked: people.people.count, floorKnown: floorKnown, objects: objects,
-                            peopleInView: peopleInView)
+                            peopleInView: peopleInView, cameraPosition: camera)
     }
 }

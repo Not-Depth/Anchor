@@ -204,6 +204,12 @@ Limits: it only knows what the camera has seen, ramps can look like steps, kinds
 - **Rooms are never shortcuts.** A route can start or end at a classroom or lecture hall but never passes through one (Davis 101 has doors on two sides, so this matters). Lounges and seating areas (`open_area`) can be walked through.
 - **Nothing is invented.** Instructions are the authored, landmark-based text from the map. Lengths are shown only when recorded; for example, stairs and elevators have none, so the screen says "Length not recorded." No compass directions or turns are generated.
 
+### Hands-free route (Classroom 203 → Restrooms 307 and 308)
+
+This route moves to the next step by itself; nothing needs confirming. The obstacle camera's motion tracking (ARKit) measures how far you've walked on each step, and the step ends after 85% of its measured distance. The elevator step ends when the barometer senses Floor 3 (or ARKit sees the phone rise a floor). "I've reached …" still works if it moves on too early or too late. Steps can also carry a direction cue spoken before the instruction ("The elevators will be on your left."). The distances and cues live in `Core/Guidance/HandsFree.swift`; they're calibrated from a video of the walk. Needs the obstacle camera on (Settings) and an iPhone with LiDAR; otherwise the route works the usual way.
+
+During any route with the camera on, the camera fills the screen as in Nearby, with the step and buttons on top.
+
 ### Demo scenarios (for the December 4 demo)
 
 | Try | Expected |

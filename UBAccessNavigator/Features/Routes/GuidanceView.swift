@@ -1,16 +1,22 @@
 import SwiftUI
 
-/// Step-by-step guidance. Moves forward only when the person confirms a landmark.
+/// Step-by-step guidance. Moves forward when the person confirms a landmark, or by itself
+/// on hands-free routes (see `HandsFreeRoute`), using the camera's motion tracking.
 ///
 /// If "Obstacle camera during routes" is on and the iPhone has LiDAR, the camera turns on
-/// when guidance starts and warns about things in the walking path, as in Nearby.
+/// when guidance starts, fills the screen as in Nearby, and warns about things in the
+/// walking path. The step and buttons float over it. Without the camera, the step is shown
+/// as a plain page.
 struct GuidanceView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverOn
 
     @State private var guidance: RouteGuidance
-    @State private var speechPaused = false
+    /// Measures progress on hands-free routes.
+    @State private var handsFree = HandsFreeTracker()
+    /// The step `handsFree` is measuring.
+    @State private var handsFreeStep = -1
     @State private var confirmingEnd = false
     /// The last floor check result spoken for the current step, so each result is said once.
     @State private var announcedFloorCheck: FloorCheck?
@@ -37,38 +43,18 @@ struct GuidanceView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    if let label = dataLabel {
-                        // Orange is used only for the icon; orange text would fail contrast.
-                        Label {
-                            Text(label)
-                        } icon: {
-                            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-                        }
-                        .font(.subheadline.weight(.semibold))
-                    }
-
-                    cameraPanel
-                    currentStepSection
-                    primaryButton
-                    secondaryControls
-                    previewSection
-                }
-                .padding()
+        // One container, so switching layouts when the camera starts doesn't restart the
+        // tasks below (modifiers on a Group would apply to each layout separately).
+        ZStack {
+            if cameraFillsScreen {
+                cameraLayout
+            } else {
+                pageLayout
             }
-            .navigationTitle(step.progressLabel)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("End route") { confirmingEnd = true }
-                }
-            }
-            .confirmationDialog("End this route?", isPresented: $confirmingEnd, titleVisibility: .visible) {
-                Button("End route", role: .destructive) { endRoute() }
-                Button("Keep going", role: .cancel) {}
-            }
+        }
+        .confirmationDialog("End this route?", isPresented: $confirmingEnd, titleVisibility: .visible) {
+            Button("End route", role: .destructive) { endRoute() }
+            Button("Keep going", role: .cancel) {}
         }
         .sensoryFeedback(.selection, trigger: guidance.currentIndex)
         .sensoryFeedback(.success, trigger: guidance.isFinished) { _, finished in finished }
@@ -85,6 +71,14 @@ struct GuidanceView: View {
             let cameraOn = await startCamera()
             announceCurrentStep(intro: guidance.introText, cameraOn: cameraOn)
             updateFloorTracking()
+        }
+        .task {
+            // Hands-free routes: check progress four times a second.
+            guard guidance.isHandsFree else { return }
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(250))
+                checkHandsFreeProgress()
+            }
         }
         .onChange(of: guidance.currentIndex) {
             announceCurrentStep()
@@ -112,58 +106,206 @@ struct GuidanceView: View {
         return nearby.state == .running
     }
 
-    /// The live camera with the current warning, above the step. Hidden from VoiceOver:
-    /// warnings are spoken (as VoiceOver announcements when VoiceOver is on).
-    @ViewBuilder
-    private var cameraPanel: some View {
+    /// The camera fills the screen while it runs during this route.
+    private var cameraFillsScreen: Bool {
+        #if targetEnvironment(simulator)
+        return false
+        #else
         let nearby = model.nearby
-        if model.settings.cameraDuringRoutes, nearby.context == .guidance {
-            switch nearby.state {
-            case .running, .interrupted:
-                VStack(alignment: .leading, spacing: 8) {
-                    Label("Camera on: warns about obstacles in your path", systemImage: "camera.fill")
-                        .font(.subheadline.weight(.semibold))
-                    #if !targetEnvironment(simulator)
-                    ZStack(alignment: .bottom) {
-                        DepthCameraView { session in nearby.sessionReady(session) }
-                            .accessibilityHidden(true)
-                            .overlay {
-                                GeometryReader { geometry in
-                                    ObjectBoxesOverlay(boxes: nearby.currentBoxes)
-                                        .onAppear { nearby.updateViewport(size: geometry.size) }
-                                        .onChange(of: geometry.size) { _, size in nearby.updateViewport(size: size) }
-                                }
-                            }
-                        if nearby.state == .interrupted {
-                            cameraStrip("Camera paused by the system", color: Color.gray)
-                        } else if let warning = nearby.currentPathWarning {
-                            cameraStrip(SpokenPhrases.pathAlert(warning.alert),
-                                        color: PathAlertStyle(warning.alert, distance: warning.distance).color)
-                        }
-                    }
-                    .frame(height: 200)
-                    .clipShape(RoundedRectangle(cornerRadius: 16))
-                    #endif
+        return model.settings.cameraDuringRoutes && nearby.context == .guidance
+            && (nearby.state == .running || nearby.state == .interrupted)
+        #endif
+    }
+
+    // MARK: Full-screen camera
+
+    /// Like Nearby: the camera covers the whole screen, with the warning, the step and the
+    /// buttons floating over it. The camera image is hidden from VoiceOver: warnings are
+    /// spoken.
+    private var cameraLayout: some View {
+        ZStack {
+            cameraFeed
+                .ignoresSafeArea()
+
+            VStack(spacing: 12) {
+                cameraTopBar
+                Spacer(minLength: 0)
+                if model.nearby.state == .interrupted {
+                    Text("Camera paused by the system")
+                        .font(.headline)
+                        .padding()
+                        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
+                } else if let warning = model.nearby.currentPathWarning {
+                    warningBanner(warning.alert, distance: warning.distance)
                 }
-            case .permissionDenied:
-                Label("Camera off: allow camera access for Anchor in the Settings app to get obstacle warnings.",
-                      systemImage: "camera.badge.ellipsis")
-                    .font(.footnote)
+                stepCard
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+        }
+        .background(Color.black.ignoresSafeArea())
+        // Light status bar and dark materials over the camera image.
+        .preferredColorScheme(.dark)
+    }
+
+    @ViewBuilder
+    private var cameraFeed: some View {
+        #if !targetEnvironment(simulator)
+        let nearby = model.nearby
+        DepthCameraView { session in nearby.sessionReady(session) }
+            .accessibilityHidden(true)
+            .overlay {
+                GeometryReader { geometry in
+                    ObjectBoxesOverlay(boxes: nearby.currentBoxes)
+                        .onAppear { nearby.updateViewport(size: geometry.size) }
+                        .onChange(of: geometry.size) { _, size in nearby.updateViewport(size: size) }
+                }
+            }
+        #endif
+    }
+
+    private var cameraTopBar: some View {
+        HStack(spacing: 8) {
+            Button {
+                confirmingEnd = true
+            } label: {
+                Label("End route", systemImage: "xmark")
+                    .font(.subheadline.weight(.semibold))
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .background(.ultraThinMaterial, in: Capsule())
+            }
+            .buttonStyle(.plain)
+            Spacer()
+            Text(step.progressLabel)
+                .font(.subheadline.weight(.semibold))
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .background(.ultraThinMaterial, in: Capsule())
+                .accessibilityHidden(true)  // part of the instruction's label
+        }
+    }
+
+    private func warningBanner(_ alert: PathAlertPolicy.Alert, distance: Double) -> some View {
+        let style = PathAlertStyle(alert, distance: distance)
+        return HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Image(systemName: style.icon)
+            Text(SpokenPhrases.pathAlert(alert))
+                .font(style.urgent ? Font.title3.weight(.heavy) : Font.headline)
+            Spacer(minLength: 0)
+        }
+        .foregroundStyle(.black)
+        .padding(14)
+        .background(style.color, in: RoundedRectangle(cornerRadius: 18))
+        .accessibilityHidden(true)  // already spoken
+    }
+
+    /// The current step and the buttons, over the bottom of the camera image.
+    private var stepCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if let label = dataLabel {
+                Label(label, systemImage: "exclamationmark.triangle.fill")
+                    .font(.footnote.weight(.semibold))
                     .foregroundStyle(.secondary)
-            default:
-                EmptyView()
+            }
+            // Long steps scroll inside the card instead of pushing the buttons off screen.
+            ScrollView {
+                currentStepSection
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(maxHeight: 240)
+            .fixedSize(horizontal: false, vertical: true)
+
+            primaryButton
+            HStack(spacing: 12) { secondaryButtons }
+                .buttonStyle(.bordered)
+        }
+        .padding(16)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 24))
+    }
+
+    // MARK: Page (no camera)
+
+    private var pageLayout: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    if let label = dataLabel {
+                        // Orange is used only for the icon; orange text would fail contrast.
+                        Label {
+                            Text(label)
+                        } icon: {
+                            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                        }
+                        .font(.subheadline.weight(.semibold))
+                    }
+                    if model.settings.cameraDuringRoutes, model.nearby.context == .guidance,
+                       model.nearby.state == .permissionDenied {
+                        Label("Camera off: allow camera access for Anchor in the Settings app to get obstacle warnings.",
+                              systemImage: "camera.badge.ellipsis")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                    currentStepSection
+                    primaryButton
+                    secondaryControls
+                    previewSection
+                }
+                .padding()
+            }
+            .navigationTitle(step.progressLabel)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("End route") { confirmingEnd = true }
+                }
             }
         }
     }
 
-    private func cameraStrip(_ text: String, color: Color) -> some View {
-        Text(text)
-            .font(.headline)
-            .foregroundStyle(.black)
-            .padding(10)
-            .frame(maxWidth: .infinity)
-            .background(color)
-            .accessibilityHidden(true)  // already spoken
+    // MARK: Hands-free
+
+    /// Whether this step moves on by itself right now: a hands-free route, with the camera
+    /// running to measure progress.
+    private var stepIsHandsFree: Bool {
+        step.handsFreeGoal != nil && model.nearby.context == .guidance && model.nearby.state == .running
+    }
+
+    /// Moves to the next step once the camera's tracking says this one is done.
+    private func checkHandsFreeProgress() {
+        guard !guidance.isFinished, let goal = step.handsFreeGoal, model.nearby.context == .guidance else { return }
+        if handsFreeStep != guidance.currentIndex {
+            handsFree.begin(goal)
+            handsFreeStep = guidance.currentIndex
+        }
+        let floorSensed = floorCheck == .matches
+        // Camera tracking can drop out in an elevator; the barometer alone is enough there.
+        guard let position = model.nearby.currentSnapshot?.cameraPosition else {
+            if case .changeFloor = goal, floorSensed { guidance.confirmCurrentStep() }
+            return
+        }
+        if handsFree.update(position: position, floorChangeSensed: floorSensed) {
+            guidance.confirmCurrentStep()
+        }
+    }
+
+    @ViewBuilder
+    private var handsFreeRow: some View {
+        if stepIsHandsFree {
+            Label {
+                if let remaining = handsFree.remaining, handsFreeStep == guidance.currentIndex {
+                    Text("Moves on by itself · \(DistanceText.meters(remaining)) to go")
+                } else if step.floorChange != nil {
+                    Text("Moves on by itself when you reach the new floor")
+                } else {
+                    Text("Moves on by itself")
+                }
+            } icon: {
+                Image(systemName: "figure.walk.motion")
+            }
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+        }
     }
 
     // MARK: Floor check
@@ -187,15 +329,15 @@ struct GuidanceView: View {
         return FloorCheck(expected: expected, estimate: model.floorTracker.detector.estimate)
     }
 
-    /// Says a floor check result once. It never moves guidance forward: the person still
-    /// confirms the landmark.
+    /// Says a floor check result once. Only hands-free routes move on from it; otherwise the
+    /// person still confirms the landmark.
     private func announceFloorCheck(_ check: FloorCheck?) {
         guard let check, let expected = step.floorChange, check != announcedFloorCheck,
               let text = check.spokenText(expected: expected) else { return }
         announcedFloorCheck = check
         if voiceOverOn {
             AccessibilityNotification.Announcement(text).post()
-        } else if !speechPaused {
+        } else {
             model.speakDirection(text, recordedVoice: recordedVoice)
         }
     }
@@ -229,15 +371,15 @@ struct GuidanceView: View {
 
     /// With VoiceOver on, moving focus to the instruction makes VoiceOver read it, so we
     /// don't also speak it (that would be two voices at once). Without VoiceOver, the
-    /// app's voice reads it if spoken directions are on and not paused. The intro and the
+    /// app's voice reads it if spoken directions are on. The intro and the
     /// step are spoken as separate phrases, matching the recorded clips. When guidance
     /// starts with the obstacle camera on, that is said between the intro and the step.
     private func announceCurrentStep(intro: String? = nil, cameraOn: Bool = false) {
         if voiceOverOn {
             if cameraOn { AccessibilityNotification.Announcement(SpokenPhrases.cameraOn).post() }
             instructionFocused = true
-        } else if !speechPaused {
-            let phrases = [intro, cameraOn ? SpokenPhrases.cameraOn : nil, step.spokenText].compactMap { $0 }
+        } else {
+            let phrases = [intro, cameraOn ? SpokenPhrases.cameraOn : nil].compactMap { $0 } + step.spokenPhrases
             model.speakDirection(phrases, recordedVoice: recordedVoice)
         }
     }
@@ -253,7 +395,13 @@ struct GuidanceView: View {
                 .accessibilityAddTraits(.isHeader)
                 // One element holds the progress, instruction and cue, so VoiceOver reads
                 // the whole step when focus moves here.
-                .accessibilityLabel("\(step.progressLabel). \(step.spokenText)")
+                .accessibilityLabel("\(step.progressLabel). \(step.spokenPhrases.joined(separator: " "))")
+
+            if let direction = step.directionCue {
+                Label(direction, systemImage: "arrow.triangle.turn.up.right.circle")
+                    .font(.body.weight(.semibold))
+                    .accessibilityHidden(true)  // already part of the instruction's label
+            }
 
             if let cue = step.arrivalCue {
                 Label {
@@ -277,6 +425,8 @@ struct GuidanceView: View {
             if let expected = step.floorChange {
                 floorCheckRow(expected: expected)
             }
+
+            handsFreeRow
         }
     }
 
@@ -317,26 +467,12 @@ struct GuidanceView: View {
 
         if model.settings.spokenDirections {
             Button {
-                model.speech.speak([step.spokenText], recordedVoice: recordedVoice)
+                model.speech.speak(step.spokenPhrases, recordedVoice: recordedVoice)
             } label: {
                 Label("Repeat", systemImage: "arrow.counterclockwise")
                     .frame(maxWidth: .infinity, minHeight: 44)
             }
             .accessibilityHint("Speaks the current instruction again.")
-
-            Button {
-                speechPaused.toggle()
-                if speechPaused {
-                    model.speech.stop()
-                } else {
-                    model.speakDirection(step.spokenText, recordedVoice: recordedVoice)
-                }
-            } label: {
-                Label(speechPaused ? "Resume speech" : "Pause speech",
-                      systemImage: speechPaused ? "speaker.wave.2" : "speaker.slash")
-                    .frame(maxWidth: .infinity, minHeight: 44)
-            }
-            .accessibilityValue(speechPaused ? "Spoken guidance paused" : "Spoken guidance on")
         }
     }
 

@@ -26,6 +26,17 @@ struct GuidanceStep: Equatable {
     /// The floor change this step should produce (stairs, elevator), checked with the
     /// barometer. `nil` for steps that stay on one floor.
     var floorChange: ExpectedFloorChange? = nil
+    /// On hands-free routes: which way to go, said before the instruction
+    /// (e.g. "Turn left out of the door.").
+    var directionCue: String? = nil
+    /// On hands-free routes: what ends this step without the person confirming it.
+    var handsFreeGoal: HandsFreeTracker.Goal? = nil
+
+    /// Everything said for this step, in order: the direction cue (if any), then the
+    /// instruction and arrival cue.
+    var spokenPhrases: [String] {
+        [directionCue, spokenText].compactMap { $0 }
+    }
 
     /// Text for speech output. Built only from the fields above, so nothing is spoken
     /// that isn't also on screen.
@@ -42,15 +53,25 @@ struct GuidanceStep: Equatable {
 ///
 /// The app does not know where the person is indoors. It only moves forward when the
 /// person confirms they have reached the next landmark, and they can always go back.
+/// The exception is a route walked and measured on site (`HandsFreeRoute`): there,
+/// GuidanceView moves forward by itself as the camera's tracking measures progress.
 struct RouteGuidance: Equatable {
     let route: Route
     let steps: [GuidanceStep]
+    /// Set on routes that move forward by themselves.
+    let handsFree: HandsFreeRoute?
     private(set) var currentIndex: Int = 0
 
     init(route: Route) {
         self.route = route
-        self.steps = Self.makeSteps(for: route)
+        let handsFree = HandsFreeRoute.profile(for: route)
+        self.handsFree = handsFree
+        self.steps = Self.makeSteps(for: route, handsFree: handsFree)
+        // Hands-free routes start walking right away: guidance opens where the route starts.
+        if handsFree != nil { currentIndex = 1 }
     }
+
+    var isHandsFree: Bool { handsFree != nil }
 
     /// Spoken once when guidance opens, before the first step,
     /// e.g. "Fictional demo route to Room 201 (demo lab)."
@@ -79,7 +100,7 @@ struct RouteGuidance: Equatable {
 
     // MARK: - Building steps
 
-    private static func makeSteps(for route: Route) -> [GuidanceStep] {
+    private static func makeSteps(for route: Route, handsFree: HandsFreeRoute?) -> [GuidanceStep] {
         // 1 start confirmation + 1 per leg + 1 arrival.
         let total = route.legs.count + 2
         var steps: [GuidanceStep] = []
@@ -94,6 +115,16 @@ struct RouteGuidance: Equatable {
         ))
 
         for leg in route.legs {
+            let floorChange = route.expectedFloorChange(for: leg)
+            let measured = handsFree?.leg(for: leg.connection.id)
+            var goal: HandsFreeTracker.Goal?
+            if let measured {
+                if let meters = measured.meters {
+                    goal = .walk(meters: meters)
+                } else if let floorChange {
+                    goal = .changeFloor(floorChange)
+                }
+            }
             steps.append(GuidanceStep(
                 kind: .travel(legIndex: leg.index),
                 progressLabel: "Step \(leg.index + 2) of \(total)",
@@ -101,7 +132,9 @@ struct RouteGuidance: Equatable {
                 arrivalCue: leg.to.arrivalCue,
                 confirmLabel: "I've reached \(leg.to.name)",
                 details: details(for: leg, lengthNote: route.lengthNote),
-                floorChange: route.expectedFloorChange(for: leg)
+                floorChange: floorChange,
+                directionCue: measured?.cue,
+                handsFreeGoal: goal
             ))
         }
 
