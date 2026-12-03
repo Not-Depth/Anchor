@@ -48,7 +48,7 @@ struct LaunchAnimationView: View {
                 .frame(width: 200, height: 200)
 
                 Text("Anchor")
-                    .font(.system(size: 40, weight: .bold, design: .rounded))
+                    .font(.custom(AppFonts.chewy, size: 48, relativeTo: .largeTitle))
                     .foregroundStyle(AnchorBrand.navy)
                     .opacity(showTitle ? 1 : 0)
                     .offset(y: showTitle ? 0 : 12)

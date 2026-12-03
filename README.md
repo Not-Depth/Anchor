@@ -23,7 +23,7 @@ See **[web/README.md](web/README.md)** for Windows troubleshooting, team setup, 
 
 ## Native iPhone version
 
-A native iPhone app (Swift, SwiftUI) with three tabs. Each launch opens with a short animation of the Anchor logo drawing itself (about 2 s; tap to skip; a still logo for 0.8 s instead with Reduce Motion or VoiceOver on).
+A native iPhone app (Swift, SwiftUI) with three tabs. Each launch opens with a short animation of the Anchor logo drawing itself, ending with the name in the Chewy font (bundled under the Apache License 2.0, see `Resources/Fonts/LICENSE-Chewy.txt`) (about 2 s; tap to skip; a still logo for 0.8 s instead with Reduce Motion or VoiceOver on).
 
 - **Routes**: pick a starting point and destination. Review the route, then follow landmark-based steps that you confirm one at a time. **When guidance starts, the LiDAR camera turns on** above the steps and Anchor says "Camera is on. Anchor will warn you about obstacles in your path." It then gives the same path-aware warnings as Nearby while you walk (Settings → Obstacle camera during routes; on by default, LiDAR iPhones only).
 - **Nearby** (experimental): a full-screen camera with ARKit LiDAR depth, in one of two modes (Settings → Warn about):

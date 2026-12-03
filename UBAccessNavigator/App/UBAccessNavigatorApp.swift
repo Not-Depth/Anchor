@@ -7,6 +7,10 @@ struct UBAccessNavigatorApp: App {
     /// back from the background).
     @State private var showingLaunch = true
 
+    init() {
+        AppFonts.registerBundledFonts()
+    }
+
     var body: some Scene {
         WindowGroup {
             ZStack {
