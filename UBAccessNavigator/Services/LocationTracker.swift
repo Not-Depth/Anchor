@@ -135,3 +135,37 @@ struct DemoLocationProvider: LocationProviding {
         }
     }
 }
+
+/// Which way the top of the iPhone points, from the compass (true north when available).
+/// Used for clock-face directions ("The path is at your 2 o'clock.").
+@MainActor
+@Observable
+final class HeadingProvider: NSObject, CLLocationManagerDelegate {
+    /// Compass degrees: 0 north, 90 east. Nil until the compass reports.
+    private(set) var heading: Double?
+
+    @ObservationIgnored private let manager = CLLocationManager()
+
+    override init() {
+        super.init()
+        manager.delegate = self
+        manager.headingFilter = 5
+    }
+
+    func start() {
+        guard CLLocationManager.headingAvailable() else { return }
+        manager.startUpdatingHeading()
+    }
+
+    func stop() {
+        manager.stopUpdatingHeading()
+        heading = nil
+    }
+
+    nonisolated func locationManager(_ manager: CLLocationManager, didUpdateHeading newHeading: CLHeading) {
+        // trueHeading is negative when it isn't known (for example, no location fix yet).
+        let degrees = newHeading.trueHeading >= 0 ? newHeading.trueHeading : newHeading.magneticHeading
+        let accurate = newHeading.headingAccuracy >= 0
+        Task { @MainActor in self.heading = accurate ? degrees : nil }
+    }
+}

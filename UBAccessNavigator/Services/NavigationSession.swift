@@ -33,6 +33,9 @@ final class NavigationSession {
     /// Said right after "You're at Davis Hall. Outdoor directions are paused."
     var indoorsFollowUp: String? = "For directions inside, end guidance and choose the landmark you're at as your starting point."
 
+    /// The compass, for clock-face directions. Off during the demo walk, where the phone's
+    /// real direction has nothing to do with the simulated one.
+    @ObservationIgnored private var compass: HeadingProvider?
     @ObservationIgnored private var navigator: OutdoorNavigator?
     @ObservationIgnored private var limiter = SpeechRepeatLimiter()
     @ObservationIgnored private var task: Task<Void, Never>?
@@ -61,6 +64,11 @@ final class NavigationSession {
         say(isDemo ? ["Demo walk, not real GPS."] + opening : opening)
         self.navigator = navigator
         sync()
+        if !isDemo {
+            let compass = HeadingProvider()
+            compass.start()
+            self.compass = compass
+        }
 
         task = Task { [weak self] in
             for await location in provider.locations() {
@@ -73,13 +81,22 @@ final class NavigationSession {
     func stop() {
         task?.cancel()
         task = nil
+        compass?.stop()
+        compass = nil
         navigator = nil
         phase = .idle
     }
 
     /// Says the last instruction again (the person asked, so the repeat limit doesn't apply).
+    /// With the compass on, it also says which way the path is.
     func repeatInstruction() {
-        if let instruction { speak(instruction) }
+        guard let instruction else { return }
+        var sentences = [instruction]
+        if var navigator, let position = tracker.localPosition {
+            navigator.heading = compass?.heading
+            if let clock = navigator.clockDirection(from: position) { sentences.append(clock) }
+        }
+        speak(sentences.joined(separator: " "))
     }
 
     private func handle(_ location: CLLocation) {
@@ -87,6 +104,7 @@ final class NavigationSession {
         let kept = tracker.add(location)
         // A reading too vague to use only matters while there's no position at all.
         guard kept || tracker.localPosition == nil else { return }
+        navigator.heading = compass?.heading
         var sentences = navigator.update(position: tracker.localPosition, now: now)
         if navigator.state == .arrived, phase != .arrived, let arrivalFollowUp {
             sentences.append(arrivalFollowUp)

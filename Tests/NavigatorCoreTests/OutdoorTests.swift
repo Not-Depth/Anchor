@@ -424,4 +424,24 @@ final class OutdoorTests: XCTestCase {
         XCTAssertEqual(navigator.update(position: door, now: 1), ["You've arrived at the Davis Hall east entrance."])
         XCTAssertEqual(navigator.state, .arrived)
     }
+
+    // MARK: Test 8: clock face
+
+    func testClockFaceDirections() {
+        XCTAssertEqual(InstructionBuilder.clock(bearing: 60, heading: 0), "The path is at your 2 o'clock.")
+        XCTAssertEqual(InstructionBuilder.clock(bearing: 0, heading: 0), "The path is at your 12 o'clock.")
+        XCTAssertEqual(InstructionBuilder.clockHour(bearing: 10, heading: 350), 1)
+        XCTAssertEqual(InstructionBuilder.clockHour(bearing: 270, heading: 0), 9)
+        XCTAssertEqual(InstructionBuilder.clockHour(bearing: 180, heading: 0), 6)
+        XCTAssertEqual(InstructionBuilder.clockHour(bearing: 350, heading: 0), 12)
+    }
+
+    func testNewRouteAddsTheClockDirectionWhenTheHeadingIsKnown() {
+        var navigator = navigatorToEastDoor()
+        navigator.heading = 0  // facing north; the path runs east
+        XCTAssertEqual(navigator.update(position: Geo.local(start), now: 0),
+                       ["Walk east about 85 meters, then turn right.", "The path is at your 3 o'clock."])
+        navigator.heading = 90
+        XCTAssertEqual(navigator.clockDirection(from: Geo.local(start)), "The path is at your 12 o'clock.")
+    }
 }

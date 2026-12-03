@@ -32,7 +32,7 @@ enum DemoWalk {
         var distance = 0.0
         while true {
             let along = min(distance, route.length)
-            var point = position(at: along, on: route)
+            var point = route.point(at: along)
             if let window {
                 let offset = window.offset(at: along)
                 if offset > 0 {
@@ -77,14 +77,6 @@ enum DemoWalk {
     }
 
     // MARK: Details
-
-    private static func position(at along: Double, on route: OutdoorRoute) -> LocalPoint {
-        let i = route.distances.lastIndex { $0 <= along } ?? 0
-        guard i < route.points.count - 1 else { return route.end }
-        let span = route.distances[i + 1] - route.distances[i]
-        let fraction = span > 0 ? (along - route.distances[i]) / span : 0
-        return route.points[i].local + (route.points[i + 1].local - route.points[i].local) * fraction
-    }
 
     /// Where along the route the detour happens: out over 8 m, off for 6 m, back over 8 m,
     /// starting 20 m into the stretch from the Davis north junction to the east corner.

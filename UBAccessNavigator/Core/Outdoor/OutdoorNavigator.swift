@@ -54,6 +54,12 @@ struct OutdoorNavigator {
     private(set) var lastInstruction: String?
     /// Meters left to walk, while navigating.
     private(set) var remaining: Double?
+    /// Which way the phone points (compass degrees, 0 north), if known. When set, new
+    /// routes also get a clock-face direction: "The path is at your 2 o'clock."
+    var heading: Double?
+
+    /// How far ahead along the route the clock-face direction points.
+    static let clockLookahead = 10.0
 
     /// The building they're in, while indoors.
     private(set) var building: CampusGraph.Building?
@@ -95,6 +101,15 @@ struct OutdoorNavigator {
             guard let position, let route else { return [] }
             return follow(route, from: position, now: now)
         }
+    }
+
+    /// "The path is at your 2 o'clock.": the direction to a point a few meters ahead on
+    /// the route, relative to `heading`. Nil without a heading or a route.
+    func clockDirection(from position: LocalPoint) -> String? {
+        guard let heading, let route, state == .navigating else { return nil }
+        let ahead = route.point(at: route.progress(of: position).along + Self.clockLookahead)
+        guard Geo.distance(position, ahead) >= 2 else { return nil }
+        return InstructionBuilder.clock(bearing: Geo.bearing(from: position, to: ahead), heading: heading)
     }
 
     // MARK: Indoors
@@ -152,7 +167,8 @@ struct OutdoorNavigator {
             return arrive(newRoute)
         }
         let first = say(InstructionBuilder.walk(maneuvers[0], destination: newRoute.destination))
-        return rerouting ? [InstructionBuilder.recalculating, first] : [first]
+        let clock = clockDirection(from: position).map { [$0] } ?? []
+        return (rerouting ? [InstructionBuilder.recalculating, first] : [first]) + clock
     }
 
     private func bestRoute(from position: LocalPoint) -> OutdoorRoute? {

@@ -36,6 +36,16 @@ struct OutdoorRoute: Equatable {
     var nodeIDs: [String] { points.compactMap(\.nodeID) }
     var end: LocalPoint { points.last!.local }
 
+    /// The point `along` meters from the start (clamped to the route).
+    func point(at along: Double) -> LocalPoint {
+        let along = min(max(along, 0), length)
+        let i = distances.lastIndex { $0 <= along } ?? 0
+        guard i < points.count - 1 else { return end }
+        let span = distances[i + 1] - distances[i]
+        let fraction = span > 0 ? (along - distances[i]) / span : 0
+        return points[i].local + (points[i + 1].local - points[i].local) * fraction
+    }
+
     /// How far along the route a position is, and how far off it.
     func progress(of position: LocalPoint) -> Progress {
         guard points.count >= 2 else {

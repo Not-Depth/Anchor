@@ -122,6 +122,19 @@ enum InstructionBuilder {
         "You've arrived at the \(destination.name)."
     }
 
+    /// Clock-face direction of a bearing relative to where the phone points: 12 is
+    /// straight ahead, 3 to the right, 6 behind, 9 to the left.
+    static func clockHour(bearing: Double, heading: Double) -> Int {
+        let relative = (bearing - heading + 720).truncatingRemainder(dividingBy: 360)
+        let hour = Int((relative / 30).rounded()) % 12
+        return hour == 0 ? 12 : hour
+    }
+
+    /// "The path is at your 2 o'clock."
+    static func clock(bearing: Double, heading: Double) -> String {
+        "The path is at your \(clockHour(bearing: bearing, heading: heading)) o'clock."
+    }
+
     static func indoors(_ building: CampusGraph.Building) -> String {
         "You're at \(building.name). Outdoor directions are paused."
     }
