@@ -222,7 +222,7 @@ test('denied storage and unavailable speech do not prevent routing', async ({ pa
   await expect(page.getByRole('button', { name: 'Test voice', exact: true })).toBeEnabled();
 });
 
-test('the Anchor voice plays recorded clips and falls back for unrecorded route phrases', async ({
+test('a fully recorded route uses the Anchor voice; others use the browser voice throughout', async ({
   page,
 }) => {
   await page.addInitScript(() => {
@@ -246,17 +246,27 @@ test('the Anchor voice plays recorded clips and falls back for unrecorded route 
   );
   await page.getByRole('switch', { name: 'Speak directions', exact: true }).check();
   await page.getByRole('link', { name: 'Routes', exact: true }).click();
+
+  // North entrance -> Classroom 301 is fully recorded: route intro, then the first step.
   await locations(page);
   await findRoute(page);
   await page.getByRole('button', { name: 'Start guidance', exact: true }).click();
-  // Davis Hall route phrases have no clips yet, so the intro and first step are spoken
-  // together by the browser voice rather than switching voice halfway through.
-  await expect
-    .poll(() => page.evaluate(() => window.testSpeech))
-    .toEqual([
-      'Route to Classroom 301. Start at North entrance (C100B). Arrival cue: A short vestibule between two pairs of double doors.',
-    ]);
-  expect(await page.evaluate(() => window.played.length)).toBe(1);
+  await expect.poll(() => page.evaluate(() => window.played.length)).toBe(3);
+  expect(await page.evaluate(() => window.testSpeech)).toEqual([]);
+  await page.getByRole('button', { name: 'End route', exact: true }).click();
+  await page.locator('#confirm-end-route').click();
+  await backToPlanner(page);
+
+  // East entrance -> Classroom 301 isn't fully recorded, so the whole route uses the
+  // browser voice instead of switching voice halfway.
+  await choose(page, 'start', 'East entrance (C100)');
+  await findRoute(page);
+  await page.getByRole('button', { name: 'Start guidance', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.testSpeech.length)).toBe(1);
+  expect(await page.evaluate(() => window.testSpeech[0])).toMatch(
+    /^Route to Classroom 301\. Start at East entrance \(C100\)\. Arrival cue: /,
+  );
+  expect(await page.evaluate(() => window.played.length)).toBe(3);
 });
 
 // Waits for one-off animations (screen changes, cards fading in) to finish, so checks
