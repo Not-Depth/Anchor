@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Shown when the app opens: the Anchor logo draws itself, the signal arcs pulse out, and
-/// the name fades in. Then it fades away to reveal the app. About 2.5 seconds.
+/// the name fades in. Then it fades away to reveal the app. About 2 seconds.
 ///
 /// - Tap anywhere to skip.
 /// - With Reduce Motion or VoiceOver on, the finished logo shows for a moment instead, so
@@ -75,26 +75,30 @@ struct LaunchAnimationView: View {
             return
         }
 
-        withAnimation(.easeInOut(duration: 0.5)) { ring = 1 }
-        await pause(0.3)
-        withAnimation(.easeOut(duration: 0.35)) { shank = 1 }
-        await pause(0.3)
-        withAnimation(.easeInOut(duration: 0.5)) { crown = 1 }
-        await pause(0.4)
-        withAnimation(.spring(response: 0.35, dampingFraction: 0.55)) { flukes = 1 }
-        await pause(0.15)
-        withAnimation(.spring(response: 0.4, dampingFraction: 0.7)) { arrow = 1 }
-        await pause(0.25)
-        withAnimation(.easeOut(duration: 0.3)) { innerSignal = 1 }
-        await pause(0.15)
-        withAnimation(.easeOut(duration: 0.35)) { outerSignal = 1 }
-        await pause(0.3)
+        let t = Self.pace
+        withAnimation(.easeInOut(duration: 0.5 * t)) { ring = 1 }
+        await pause(0.3 * t)
+        withAnimation(.easeOut(duration: 0.35 * t)) { shank = 1 }
+        await pause(0.3 * t)
+        withAnimation(.easeInOut(duration: 0.5 * t)) { crown = 1 }
+        await pause(0.4 * t)
+        withAnimation(.spring(response: 0.35 * t, dampingFraction: 0.55)) { flukes = 1 }
+        await pause(0.15 * t)
+        withAnimation(.spring(response: 0.4 * t, dampingFraction: 0.7)) { arrow = 1 }
+        await pause(0.25 * t)
+        withAnimation(.easeOut(duration: 0.3 * t)) { innerSignal = 1 }
+        await pause(0.15 * t)
+        withAnimation(.easeOut(duration: 0.35 * t)) { outerSignal = 1 }
+        await pause(0.3 * t)
         ready = true
-        withAnimation(.easeOut(duration: 0.9)) { pulse = true }
-        withAnimation(.easeOut(duration: 0.45)) { showTitle = true }
-        await pause(0.85)
+        withAnimation(.easeOut(duration: 0.9 * t)) { pulse = true }
+        withAnimation(.easeOut(duration: 0.45 * t)) { showTitle = true }
+        await pause(0.85 * t)
         finish()
     }
+
+    /// Scales every step of the animation: 1 is the original pace, lower is faster.
+    private static let pace = 0.7
 
     private func pause(_ seconds: Double) async {
         try? await Task.sleep(for: .seconds(seconds))
@@ -104,9 +108,9 @@ struct LaunchAnimationView: View {
     private func finish() {
         guard !finished else { return }
         finished = true
-        withAnimation(.easeIn(duration: 0.35)) { leaving = true }
+        withAnimation(.easeIn(duration: 0.35 * Self.pace)) { leaving = true }
         Task {
-            try? await Task.sleep(for: .seconds(0.35))
+            try? await Task.sleep(for: .seconds(0.35 * Self.pace))
             onFinished()
         }
     }
