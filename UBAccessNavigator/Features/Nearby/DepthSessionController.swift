@@ -4,6 +4,7 @@
 
 import ARKit
 import Foundation
+import UIKit
 import Vision
 
 /// Which depth stream to request, decided once by checking the device.
@@ -30,6 +31,23 @@ enum DepthSemantic {
     }
 }
 
+/// The size and orientation of the camera view, for placing boxes on it.
+struct CameraViewport {
+    var size: CGSize
+    var orientation: UIInterfaceOrientation
+}
+
+/// Set on the main actor when the camera view's size changes, read on the frame queue.
+final class CameraViewportStore: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: CameraViewport?
+
+    var value: CameraViewport? {
+        get { lock.lock(); defer { lock.unlock() }; return stored }
+        set { lock.lock(); stored = newValue; lock.unlock() }
+    }
+}
+
 enum DepthSessionEvent {
     case interrupted
     case interruptionEnded
@@ -47,6 +65,10 @@ final class DepthSessionController {
     var onReading: ((DepthReading) -> Void)?
     /// Roughly 10 per second while running: what is in the walking path.
     var onSnapshot: ((PathSnapshot) -> Void)?
+    /// With each snapshot: boxes around what was seen, in camera-view points.
+    var onBoxes: (([ObjectBox]) -> Void)?
+    /// Where the camera view is, so boxes line up with the picture.
+    let viewport = CameraViewportStore()
     var onEvent: ((DepthSessionEvent) -> Void)?
 
     private weak var session: ARSession?
@@ -64,6 +86,10 @@ final class DepthSessionController {
             onSnapshot: { [weak self] snapshot in
                 Task { @MainActor in self?.onSnapshot?(snapshot) }
             },
+            onBoxes: { [weak self] boxes in
+                Task { @MainActor in self?.onBoxes?(boxes) }
+            },
+            viewport: viewport,
             onEvent: { [weak self] event in
                 Task { @MainActor in self?.onEvent?(event) }
             }
@@ -98,12 +124,14 @@ final class DepthFrameDelegate: NSObject, ARSessionDelegate {
     static let centerFraction = 0.3
     /// Process at most ~10 frames per second; ARKit delivers up to 60.
     static let minimumInterval: TimeInterval = 0.1
-    /// Look for people on every 3rd processed frame (about 3 times a second).
-    static let peopleEveryNthFrame = 3
+    /// Look for people on every 2nd processed frame (about 5 times a second).
+    static let peopleEveryNthFrame = 2
 
     private let semantic: DepthSemantic
     private let onReading: @Sendable (DepthReading) -> Void
     private let onSnapshot: @Sendable (PathSnapshot) -> Void
+    private let onBoxes: @Sendable ([ObjectBox]) -> Void
+    private let viewport: CameraViewportStore
     private let onEvent: @Sendable (DepthSessionEvent) -> Void
     // Only touched on the frame queue.
     private var lastProcessed: TimeInterval = 0
@@ -118,10 +146,14 @@ final class DepthFrameDelegate: NSObject, ARSessionDelegate {
     init(semantic: DepthSemantic,
          onReading: @escaping @Sendable (DepthReading) -> Void,
          onSnapshot: @escaping @Sendable (PathSnapshot) -> Void,
+         onBoxes: @escaping @Sendable ([ObjectBox]) -> Void,
+         viewport: CameraViewportStore,
          onEvent: @escaping @Sendable (DepthSessionEvent) -> Void) {
         self.semantic = semantic
         self.onReading = onReading
         self.onSnapshot = onSnapshot
+        self.onBoxes = onBoxes
+        self.viewport = viewport
         self.onEvent = onEvent
     }
 
@@ -157,6 +189,33 @@ final class DepthFrameDelegate: NSObject, ARSessionDelegate {
             : nil
         let snapshot = pathScene.process(depthFrame, detectedFloorHeight: Self.floorHeight(in: frame), detectedPeople: people)
         onSnapshot(snapshot)
+        onBoxes(Self.screenBoxes(for: snapshot.objects, camera: frame.camera, pose: depthFrame.pose, viewport: viewport.value))
+    }
+
+    /// Projects each object's 3D box onto the camera view and takes the rectangle around
+    /// it. Corners behind the camera are left out; boxes off screen or tiny are dropped.
+    static func screenBoxes(for objects: [SeenObject], camera: ARCamera, pose: CameraPose,
+                            viewport: CameraViewport?) -> [ObjectBox] {
+        guard let viewport, viewport.size.width > 0, viewport.size.height > 0 else { return [] }
+        let screen = CGRect(origin: .zero, size: viewport.size)
+        var boxes: [ObjectBox] = []
+        for object in objects {
+            let inFront = object.corners.filter { pose.toCamera($0).z < -0.15 }
+            guard inFront.count >= 2 else { continue }
+            let points = inFront.map {
+                camera.projectPoint(simd_float3($0.x, $0.y, $0.z), orientation: viewport.orientation,
+                                    viewportSize: viewport.size)
+            }
+            let xs = points.map(\.x), ys = points.map(\.y)
+            let rect = CGRect(x: xs.min()!, y: ys.min()!, width: xs.max()! - xs.min()!, height: ys.max()! - ys.min()!)
+            guard rect.intersects(screen) else { continue }
+            let visible = rect.intersection(screen)
+            guard visible.width >= 12, visible.height >= 12 else { continue }
+            boxes.append(ObjectBox(id: object.id,
+                                   label: "\(object.kind.boxLabel) · \(String(format: "%.1f", object.distance)) m",
+                                   rect: visible, highlighted: object.inPath))
+        }
+        return boxes
     }
 
     // MARK: Path awareness

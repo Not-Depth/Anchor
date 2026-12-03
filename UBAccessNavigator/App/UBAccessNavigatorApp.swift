@@ -3,19 +3,37 @@ import SwiftUI
 @main
 struct UBAccessNavigatorApp: App {
     @State private var model = AppModel()
+    /// The logo animation plays once each time the app is launched (not when it comes
+    /// back from the background).
+    @State private var showingLaunch = true
 
     var body: some Scene {
         WindowGroup {
-            RootView()
-                .environment(model)
+            ZStack {
+                RootView(launchFinished: !showingLaunch)
+                    .environment(model)
+                if showingLaunch {
+                    LaunchAnimationView { showingLaunch = false }
+                        .transition(.identity)
+                        .zIndex(1)
+                }
+            }
         }
     }
 }
 
 struct RootView: View {
+    /// The first-launch floor screen waits until the logo animation has finished.
+    var launchFinished = true
+
     @Environment(AppModel.self) private var model
     @Environment(\.scenePhase) private var scenePhase
     @State private var showingFloorIntro = false
+
+    // Written out because the private properties above would make the automatic one private.
+    init(launchFinished: Bool = true) {
+        self.launchFinished = launchFinished
+    }
 
     var body: some View {
         TabView {
@@ -29,10 +47,10 @@ struct RootView: View {
                 .tabItem { Label("Settings", systemImage: "gearshape") }
         }
         .onAppear {
-            // First launch only, and only on iPhones with a barometer whose
-            // Motion & Fitness permission hasn't been answered yet.
-            model.floorTracker.refreshAccess()
-            showingFloorIntro = !model.settings.hasSeenFloorIntro && model.floorTracker.access == .notAsked
+            if launchFinished { offerFloorIntro() }
+        }
+        .onChange(of: launchFinished) { _, finished in
+            if finished { offerFloorIntro() }
         }
         .onChange(of: scenePhase) { _, phase in
             // The person may have changed the permission in iPhone Settings.
@@ -42,5 +60,12 @@ struct RootView: View {
             FloorIntroView()
                 .environment(model)
         }
+    }
+
+    /// First launch only, and only on iPhones with a barometer whose Motion & Fitness
+    /// permission hasn't been answered yet.
+    private func offerFloorIntro() {
+        model.floorTracker.refreshAccess()
+        showingFloorIntro = !model.settings.hasSeenFloorIntro && model.floorTracker.access == .notAsked
     }
 }

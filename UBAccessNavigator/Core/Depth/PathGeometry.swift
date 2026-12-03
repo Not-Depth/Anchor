@@ -77,6 +77,16 @@ struct CameraPose: Equatable {
         return flat.length > 0.2 ? flat.normalized : nil
     }
 
+    /// Converts a world point into camera coordinates (the inverse of `toWorld`). A point
+    /// in front of the camera has a negative z.
+    func toCamera(_ point: WorldPoint) -> (x: Float, y: Float, z: Float) {
+        let c = columns
+        let dx = point.x - c[12], dy = point.y - c[13], dz = point.z - c[14]
+        return (c[0] * dx + c[1] * dy + c[2] * dz,
+                c[4] * dx + c[5] * dy + c[6] * dz,
+                c[8] * dx + c[9] * dy + c[10] * dz)
+    }
+
     /// Converts a point from camera coordinates to world coordinates.
     func toWorld(x: Float, y: Float, z: Float) -> WorldPoint {
         let c = columns
