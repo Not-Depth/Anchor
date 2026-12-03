@@ -1,3 +1,8 @@
+// Stairs are only used when there is no way by elevator (matches RoutePlanner.swift).
+export const STAIRS_PENALTY = 10000;
+export const STAIRS_WARNING =
+  'This route uses stairs: there is no way there by elevator right now.';
+
 export const FLOOR_PLAN_WARNING =
   'Drafted from floor plans and not yet checked on site. Doors may be locked or closed, and rooms may have changed.';
 
@@ -52,7 +57,9 @@ export function planRoute(map, startID, destinationID) {
         const prior = costs.get(current);
         const candidate = [
           prior[0] + (unavailable ? 1 : 0),
-          prior[1] + (edge.connection.routingCost ?? edge.connection.lengthMeters),
+          prior[1] +
+            (edge.connection.routingCost ?? edge.connection.lengthMeters) +
+            (edge.connection.type === 'stairs' ? STAIRS_PENALTY : 0),
         ];
         if (!costs.has(edge.to) || compare(candidate, costs.get(edge.to)) < 0) {
           costs.set(edge.to, candidate);
@@ -105,8 +112,10 @@ export function planRoute(map, startID, destinationID) {
     instruction: edge.connection.instructions[edge.reversed ? 'reverse' : 'forward'],
   }));
   // Floor-plan data gets one general warning rather than one per leg (as in Route.swift).
-  const warnings =
-    map.dataStatus === 'floor_plan_unverified'
+  const usesStairs = legs.some((leg) => leg.connection.type === 'stairs');
+  const warnings = [
+    ...(usesStairs ? [STAIRS_WARNING] : []),
+    ...(map.dataStatus === 'floor_plan_unverified'
       ? [FLOOR_PLAN_WARNING]
       : legs.flatMap(({ connection: c }) => [
           ...(c.availability === 'unknown'
@@ -115,7 +124,8 @@ export function planRoute(map, startID, destinationID) {
           ...(c.verification.status === 'unverified'
             ? [`${c.name}: details have not been verified on site.`]
             : []),
-        ]);
+        ])),
+  ];
   return {
     ok: true,
     mapDataStatus: map.dataStatus,
@@ -126,6 +136,6 @@ export function planRoute(map, startID, destinationID) {
     totalRoutingCost: path.cost,
     recordedLengthMeters: legs.reduce((sum, leg) => sum + (leg.connection.lengthMeters ?? 0), 0),
     legsWithUnknownLength: legs.filter((leg) => leg.connection.lengthMeters == null).length,
-    usesStairs: legs.some((leg) => leg.connection.type === 'stairs'),
+    usesStairs,
   };
 }

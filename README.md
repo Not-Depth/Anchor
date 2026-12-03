@@ -197,7 +197,8 @@ Limits: it only knows what the camera has seen, ramps can look like steps, kinds
 ## 5. Routing rules
 
 - **Dijkstra** runs on a directed graph. Each bidirectional connection becomes two edges; a `one_way` connection becomes one.
-- **Unavailable connections are always excluded.** If a stairwell is closed, the route goes another way, such as the elevator.
+- **Floors are changed by elevator.** Every flight of stairs carries a 10,000 m penalty, so a route takes stairs only when there is no way by elevator (for example, every elevator closed). Such a route says so in "Before you go": "This route uses stairs: there is no way there by elevator right now."
+- **Unavailable connections are always excluded.** If an elevator is closed, the route goes another way (another elevator, or stairs as a last resort).
 - **Unknown availability** is allowed, but the route shows a "Before you go" warning.
 - **Closures are explained.** If every route needs a closed connection, the app shows "No route found" and names it, for example "Elevators, Floor 1 to Floor 3 (unavailable)". It finds this by re-running Dijkstra with closed connections penalized. That relaxed route is used only to explain the failure and is never offered.
 - **Rooms are never shortcuts.** A route can start or end at a classroom or lecture hall but never passes through one (Davis 101 has doors on two sides, so this matters). Lounges and seating areas (`open_area`) can be walked through.
@@ -210,7 +211,7 @@ Limits: it only knows what the camera has seen, ramps can look like steps, kinds
 | North entrance (C100B) → Classroom 301 | One elevator ride from Floor 1 straight to Floor 3 (no stop at Floor 2). 8 steps to confirm, each naming a landmark and an arrival cue. The floor check expects "up 2 floors". |
 | The same route with VoiceOver on | Each new step is read automatically when you confirm the last one. Repeat and Previous step work. |
 | Classroom 301 → North entrance | Uses the authored reverse directions: "…select Floor 1." |
-| East entrance (C100) → Classroom 205 | Walks along the outside wall of the Davis 101 lecture hall, not through it, then up stairway S103. |
+| East entrance (C100) → Classroom 205 | Walks along the outside wall of the Davis 101 lecture hall, not through it, then up to Floor 2 by elevator (not stairway S103). |
 | North entrance → Davis 101 lecture hall | Stays on Floor 1, about 41 m, with the single "Drafted from floor plans" warning. |
 | Nearby tab, pointed at a wall about 1 m away | The camera fills the screen with a reading of about 1 m and an orange Warning banner; with alerts on, "Warning, object 1.0 meters away." and a vibration. Closer than 0.5 m: a red banner, "Back up." and a stronger vibration. |
 
@@ -269,7 +270,7 @@ When VoiceOver is off, directions and alerts are spoken by **Matilda**, a friend
 
 - The app **never contacts ElevenLabs**. There is no API key in the app or the repo, no network use, no per-use cost, and speech starts instantly, even with no signal indoors.
 - `Core/Speech/SpokenPhrases.swift` builds every sentence the app can say from the same code that says it. With the Davis Hall map that's 259 phrases, about 25,600 characters: 74 fixed messages (voice test, both kinds of nearby alert, the camera notice, floor and depth problems) and the rest said along routes.
-- **Recorded so far: all fixed messages, plus 76 complete routes**, including North entrance → Classroom 301 and back, East entrance → Classroom 205, and North entrance to 12 destinations. That used one free plan's 10,000 characters. The other 108 route phrases need about 14,800 more characters.
+- **Recorded so far: all fixed messages, plus 531 of the 575 routes** (every demo route included). Since routes change floors by elevator, the map needs 222 phrases. The 6 still missing need about 850 more characters, and the routes that use them are spoken in the iPhone voice.
 - **One voice per route.** A route is spoken in the recorded voice only if every phrase of it has a clip; otherwise the iPhone voice speaks the whole route, so it never switches voice halfway. A test fails if a fixed message has no clip, or if a clip is left over from an old map.
 - **Settings → Voice** switches to the iPhone voice, which follows the person's Spoken Content voice and speaking rate. Recorded clips always play at their recorded speed.
 - With **VoiceOver on**, VoiceOver reads everything in its own voice, as before. Most blind iPhone users have VoiceOver on, so for them the Anchor voice is only heard if they turn VoiceOver off.
