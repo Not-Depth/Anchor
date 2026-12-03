@@ -26,6 +26,8 @@ final class NearbyViewModel {
 
     private(set) var state: State = .idle
     private(set) var latestReading: DepthReading?
+    /// What is in the walking path, for "Things in my path" mode.
+    private(set) var latestSnapshot: PathSnapshot?
     /// Refreshed by the tick loop, so "too old" readings disappear from the screen even
     /// when no new frames arrive.
     private(set) var now: TimeInterval = ProcessInfo.processInfo.systemUptime
@@ -37,6 +39,7 @@ final class NearbyViewModel {
     private let speech: SpeechService
     private let haptics: HapticsService
     @ObservationIgnored private var alertPolicy = ProximityAlertPolicy(alertDistance: ProximityAlertPolicy.defaultAlertDistance)
+    @ObservationIgnored private var pathPolicy = PathAlertPolicy(alertDistance: ProximityAlertPolicy.defaultAlertDistance)
     @ObservationIgnored private var tickTask: Task<Void, Never>?
     @ObservationIgnored private var resumeWhenActive = false
 
@@ -56,6 +59,7 @@ final class NearbyViewModel {
         state = Self.checkSupportAndPermission()
         #if !targetEnvironment(simulator)
         controller.onReading = { [weak self] reading in self?.latestReading = reading }
+        controller.onSnapshot = { [weak self] snapshot in self?.latestSnapshot = snapshot }
         controller.onEvent = { [weak self] event in self?.handle(event) }
         #endif
     }
@@ -69,6 +73,29 @@ final class NearbyViewModel {
     var currentReading: DepthReading? {
         guard let reading = latestReading, !reading.isStale(at: now, maxAge: Self.maxReadingAge) else { return nil }
         return reading
+    }
+
+    /// The latest path snapshot, if it is fresh enough to show; otherwise nil.
+    var currentSnapshot: PathSnapshot? {
+        guard let snapshot = latestSnapshot, now - snapshot.time <= Self.maxReadingAge else { return nil }
+        return snapshot
+    }
+
+    /// The warning the path mode would give right now (shown on screen even when audio
+    /// and haptic alerts are off), with its distance.
+    var currentPathWarning: (alert: PathAlertPolicy.Alert, distance: Double)? {
+        guard state == .running, let snapshot = currentSnapshot else { return nil }
+        var policy = pathPolicy
+        policy.alertDistance = settings.nearbyAlertDistance
+        return policy.candidate(for: snapshot)
+    }
+
+    /// How far ahead path warnings reach at the current walking speed.
+    var currentWarningDistance: Double? {
+        guard let snapshot = currentSnapshot else { return nil }
+        var policy = pathPolicy
+        policy.alertDistance = settings.nearbyAlertDistance
+        return policy.warningDistance(for: snapshot.motion)
     }
 
     // MARK: Support & permission
@@ -111,7 +138,9 @@ final class NearbyViewModel {
 
     private func beginRunning() {
         latestReading = nil
+        latestSnapshot = nil
         alertPolicy.reset()
+        pathPolicy.reset()
         haptics.prepare()
         // NearbyView reacts by showing the camera view, which calls sessionReady(_:).
         state = .running
@@ -124,6 +153,7 @@ final class NearbyViewModel {
         #endif
         stopTicking()
         latestReading = nil
+        latestSnapshot = nil
         if state == .running || state == .interrupted {
             state = .idle
         }
@@ -171,6 +201,8 @@ final class NearbyViewModel {
         case .interrupted:
             if state == .running { state = .interrupted }
             latestReading = nil
+            latestSnapshot = nil
+            pathPolicy.reset()
         case .interruptionEnded:
             if state == .interrupted { state = .running }
         case .cameraAccessDenied:
@@ -205,9 +237,30 @@ final class NearbyViewModel {
         now = ProcessInfo.processInfo.systemUptime
         guard state == .running else { return }
         alertPolicy.alertDistance = settings.nearbyAlertDistance
+        pathPolicy.alertDistance = settings.nearbyAlertDistance
+        // The center reading also tells both modes when depth readings stop working.
         if let event = alertPolicy.update(reading: latestReading, now: now) {
-            deliver(event)
+            switch (settings.nearbyAlertMode, event) {
+            case (.path, .near): break  // path mode decides for itself what is worth saying
+            default: deliver(event)
+            }
         }
+        if settings.nearbyAlertMode == .path, let snapshot = currentSnapshot,
+           let alert = pathPolicy.update(snapshot, now: now) {
+            deliver(alert)
+        }
+    }
+
+    private func deliver(_ alert: PathAlertPolicy.Alert) {
+        let close: Bool
+        switch alert {
+        case .hazard(let hazard): close = PathAlertPolicy.spokenDistance(hazard.distance) == nil
+        case .personApproaching: close = false
+        }
+        if settings.nearbyHapticAlerts {
+            if close { haptics.warning() } else { haptics.proximityAlert() }
+        }
+        if settings.nearbyAudioAlerts { speech.speak(SpokenPhrases.pathAlert(alert)) }
     }
 
     private func deliver(_ event: ProximityAlertPolicy.Event) {

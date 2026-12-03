@@ -19,10 +19,12 @@ final class AppModel {
 
     /// Whether the recorded Anchor voice has a clip for everything the app can say.
     private(set) var voiceStatus: VoiceStatus = .notBundled
+    @ObservationIgnored private let voiceClips: VoiceClipLibrary?
 
     init(settings: AppSettings? = nil, bundle: Bundle = .main) {
         let settings = settings ?? AppSettings()
         let clips = VoiceClipLibrary(bundle: bundle)
+        self.voiceClips = clips
         let speech = SpeechService(settings: settings, clips: clips)
         let haptics = HapticsService()
         self.settings = settings
@@ -42,20 +44,27 @@ final class AppModel {
         }
     }
 
+    /// Whether every phrase of this route has a recorded clip. If not, the whole route is
+    /// spoken by the iPhone voice, rather than switching voice from step to step.
+    func routeHasRecordedVoice(_ route: Route) -> Bool {
+        guard let voiceClips else { return false }
+        return voiceClips.missingPhrases(in: SpokenPhrases.phrases(for: route)).isEmpty
+    }
+
     func planRoute(_ request: RouteRequest) -> Result<Route, RouteFailure>? {
         guard let map else { return nil }
         return RoutePlanner(map: map).route(from: request.startID, to: request.destinationID)
     }
 
     /// Speaks only if the person has spoken directions turned on.
-    func speakDirection(_ text: String) {
-        speakDirection([text])
+    func speakDirection(_ text: String, recordedVoice: Bool = true) {
+        speakDirection([text], recordedVoice: recordedVoice)
     }
 
     /// Speaks several phrases in order, e.g. the route intro followed by the first step.
-    func speakDirection(_ phrases: [String]) {
+    func speakDirection(_ phrases: [String], recordedVoice: Bool = true) {
         guard settings.spokenDirections else { return }
-        speech.speak(phrases)
+        speech.speak(phrases, recordedVoice: recordedVoice)
     }
 }
 

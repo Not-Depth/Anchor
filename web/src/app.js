@@ -93,13 +93,16 @@ function playNextClip(fallbackText) {
     speakWithBrowser(fallbackText);
   });
 }
-/** Speaks one phrase or several in order, as one message. */
-function speak(phrases) {
+/**
+ * Speaks one phrase or several in order, as one message. With `recorded` false the
+ * browser voice speaks even if clips exist, as for routes that aren't fully recorded.
+ */
+function speak(phrases, recorded = true) {
   const list = (Array.isArray(phrases) ? phrases : [phrases]).filter(Boolean);
   if (!list.length) return;
   stopSpeech();
   const files =
-    settings.speechVoice === 'anchor' && voice.clips
+    recorded && settings.speechVoice === 'anchor' && voice.clips
       ? list.map((phrase) => voice.clips[phrase])
       : [];
   if (files.length && files.every(Boolean)) {
@@ -109,8 +112,14 @@ function speak(phrases) {
     speakWithBrowser(list.join(' '));
   }
 }
+/** One voice per route, as on iPhone: recorded only if every phrase of it has a clip. */
+function routeRecorded() {
+  if (!voice.clips || !state.route?.ok) return false;
+  const phrases = [routeIntro(state.map, state.route), ...state.steps.map(spokenStep)];
+  return phrases.every((phrase) => voice.clips[phrase]);
+}
 function speakStep(intro) {
-  speak([intro, spokenStep(state.steps[state.step])]);
+  speak([intro, spokenStep(state.steps[state.step])], routeRecorded());
 }
 async function loadVoice() {
   try {

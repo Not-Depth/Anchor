@@ -19,6 +19,10 @@ struct GuidanceView: View {
 
     private var step: GuidanceStep { guidance.current }
 
+    /// One voice for the whole route: the recorded Anchor voice if every phrase on this
+    /// route has a clip, otherwise the iPhone voice throughout.
+    private var recordedVoice: Bool { model.routeHasRecordedVoice(guidance.route) }
+
     /// A short reminder of where the route's data comes from, unless it was verified on site.
     private var dataLabel: String? {
         if guidance.route.usesSimulatedData { return "Fictional demo route" }
@@ -118,7 +122,7 @@ struct GuidanceView: View {
         if voiceOverOn {
             AccessibilityNotification.Announcement(text).post()
         } else if !speechPaused {
-            model.speakDirection(text)
+            model.speakDirection(text, recordedVoice: recordedVoice)
         }
     }
 
@@ -157,7 +161,7 @@ struct GuidanceView: View {
         if voiceOverOn {
             instructionFocused = true
         } else if !speechPaused {
-            model.speakDirection([intro, step.spokenText].compactMap { $0 })
+            model.speakDirection([intro, step.spokenText].compactMap { $0 }, recordedVoice: recordedVoice)
         }
     }
 
@@ -236,7 +240,7 @@ struct GuidanceView: View {
 
         if model.settings.spokenDirections {
             Button {
-                model.speech.speak(step.spokenText)
+                model.speech.speak([step.spokenText], recordedVoice: recordedVoice)
             } label: {
                 Label("Repeat", systemImage: "arrow.counterclockwise")
                     .frame(maxWidth: .infinity, minHeight: 44)
@@ -248,7 +252,7 @@ struct GuidanceView: View {
                 if speechPaused {
                     model.speech.stop()
                 } else {
-                    model.speakDirection(step.spokenText)
+                    model.speakDirection(step.spokenText, recordedVoice: recordedVoice)
                 }
             } label: {
                 Label(speechPaused ? "Resume speech" : "Pause speech",

@@ -57,7 +57,9 @@ final class SpeechService: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerD
     }
 
     /// Speaks phrases in order as one message, e.g. the route intro and then the first step.
-    func speak(_ phrases: [String]) {
+    /// With `recordedVoice` false, the iPhone voice speaks it even if clips exist (used for
+    /// routes that aren't fully recorded, so they don't switch voice halfway).
+    func speak(_ phrases: [String], recordedVoice: Bool = true) {
         let phrases = phrases.filter { !$0.isEmpty }
         guard !phrases.isEmpty else { return }
         let text = phrases.joined(separator: " ")
@@ -71,7 +73,7 @@ final class SpeechService: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerD
         stopPlayback()
 
         let message: Message
-        if settings.speechVoice == .anchor, let urls = clips?.urls(for: phrases) {
+        if recordedVoice, settings.speechVoice == .anchor, let urls = clips?.urls(for: phrases) {
             message = .clips(urls, text: text)
         } else {
             message = .synthesized(text)

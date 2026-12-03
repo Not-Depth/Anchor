@@ -16,6 +16,12 @@
 //   --fixed-only      Record only the fixed messages (voice test, nearby alerts, floor and
 //                     depth problems). Route phrases without a clip use the iPhone voice.
 //   --prune           Record nothing; just drop clips for phrases the app no longer says.
+//   --budget N        Spend at most N characters (e.g. what's left of a free plan): the
+//                     fixed messages first, then the --first routes, then as many more
+//                     whole routes as fit, cheapest first. The app speaks a route in the
+//                     recorded voice only if all of it is recorded, so it never records
+//                     half a route.
+//   --first A:B,C:D   With --budget: record these routes (start:destination IDs) first.
 //   --voice-id ID     Use another ElevenLabs voice (default: Matilda).
 //   --voice-name NAME Name shown in the app's Settings for that voice.
 //   --model ID        ElevenLabs model (default: eleven_multilingual_v2).
@@ -201,6 +207,17 @@ let dryRun = flag("--dry-run")
 let force = flag("--force")
 let fixedOnly = flag("--fixed-only")
 let pruneOnly = flag("--prune")
+let budget: Int? = option("--budget").map { value in
+    guard let number = Int(value), number > 0 else { fail("--budget needs a number of characters") }
+    return number
+}
+let firstRoutes: [(start: String, destination: String)] = option("--first").map { list in
+    list.split(separator: ",").map { pair in
+        let parts = pair.split(separator: ":").map(String.init)
+        guard parts.count == 2 else { fail("--first takes start:destination pairs, e.g. north-entrance:room-301") }
+        return (parts[0], parts[1])
+    }
+} ?? []
 var voice = defaultVoice
 if let id = option("--voice-id") {
     voice.voiceID = id
@@ -237,7 +254,59 @@ if !force, let data = try? Data(contentsOf: manifestURL),
     }
 }
 
-let toRecord = pruneOnly ? [] : manifest.missing(from: fixedOnly ? SpokenPhrases.fixed() : phrases)
+/// Picks what to record within `budget` characters: fixed messages, then whole routes.
+func phrasesWithin(budget: Int) -> [String] {
+    var have = Set(manifest.clips.keys)
+    var chosen: [String] = []
+    var spent = 0
+    func missing(_ list: [String]) -> [String] { Array(Set(list).subtracting(have)).sorted() }
+    func cost(_ list: [String]) -> Int { missing(list).reduce(0) { $0 + $1.count } }
+    func take(_ list: [String]) -> Bool {
+        let need = missing(list)
+        let price = need.reduce(0) { $0 + $1.count }
+        guard spent + price <= budget else { return false }
+        chosen += need
+        have.formUnion(need)
+        spent += price
+        return true
+    }
+
+    guard take(SpokenPhrases.fixed()) else {
+        fail("--budget \(budget) doesn't cover the fixed messages (\(cost(SpokenPhrases.fixed())) characters).")
+    }
+    let groups: [RoutePhrases]
+    do {
+        groups = try SpokenPhrases.routeGroups(mapJSON: Data(contentsOf: mapURL))
+    } catch {
+        fail("could not read the map at \(mapURL.path): \(error)")
+    }
+    for route in firstRoutes {
+        guard let group = groups.first(where: { $0.startID == route.start && $0.destinationID == route.destination }) else {
+            fail("the map has no route \(route.start) → \(route.destination)")
+        }
+        if !take(group.phrases) { note("Not enough budget left for \(route.start) → \(route.destination).") }
+    }
+    var remaining = groups
+    while let next = remaining
+        .map({ (group: $0, price: cost($0.phrases)) })
+        .filter({ $0.price > 0 && spent + $0.price <= budget })
+        .min(by: { $0.price < $1.price }) {
+        _ = take(next.group.phrases)
+        remaining.removeAll { $0.startID == next.group.startID && $0.destinationID == next.group.destinationID }
+    }
+    let complete = groups.filter { Set($0.phrases).isSubset(of: have) }.count
+    note("Within \(budget) characters: \(spent) used; \(complete) of \(groups.count) routes will be fully recorded.")
+    return chosen
+}
+
+let toRecord: [String]
+if pruneOnly {
+    toRecord = []
+} else if let budget {
+    toRecord = phrasesWithin(budget: budget)
+} else {
+    toRecord = manifest.missing(from: fixedOnly ? SpokenPhrases.fixed() : phrases)
+}
 let characters = toRecord.reduce(0) { $0 + $1.count }
 note("""
 Voice: \(voice.name) (\(voice.voiceID)), model \(voice.modelID)

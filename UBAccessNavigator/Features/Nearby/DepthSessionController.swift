@@ -4,6 +4,7 @@
 
 import ARKit
 import Foundation
+import Vision
 
 /// Which depth stream to request, decided once by checking the device.
 enum DepthSemantic {
@@ -39,11 +40,13 @@ enum DepthSessionEvent {
 /// Starts and stops the ARKit session. Lives on the main actor.
 ///
 /// Frame handling happens in `DepthFrameDelegate` on a background queue; results come
-/// back here through `onReading` / `onEvent`, always on the main actor.
+/// back here through `onReading` / `onSnapshot` / `onEvent`, always on the main actor.
 @MainActor
 final class DepthSessionController {
-    /// Roughly 10 readings per second while running.
+    /// Roughly 10 readings per second while running: the nearest surface in the center.
     var onReading: ((DepthReading) -> Void)?
+    /// Roughly 10 per second while running: what is in the walking path.
+    var onSnapshot: ((PathSnapshot) -> Void)?
     var onEvent: ((DepthSessionEvent) -> Void)?
 
     private weak var session: ARSession?
@@ -58,6 +61,9 @@ final class DepthSessionController {
             onReading: { [weak self] reading in
                 Task { @MainActor in self?.onReading?(reading) }
             },
+            onSnapshot: { [weak self] snapshot in
+                Task { @MainActor in self?.onSnapshot?(snapshot) }
+            },
             onEvent: { [weak self] event in
                 Task { @MainActor in self?.onEvent?(event) }
             }
@@ -68,6 +74,9 @@ final class DepthSessionController {
         let configuration = ARWorldTrackingConfiguration()
         configuration.frameSemantics = semantic.frameSemantics
         configuration.isLightEstimationEnabled = false
+        // Horizontal planes give the floor's height, so low things on it (a step, a rock)
+        // can be told apart from the floor itself.
+        configuration.planeDetection = [.horizontal]
 
         session.delegateQueue = frameQueue
         session.delegate = delegate
@@ -82,24 +91,37 @@ final class DepthSessionController {
     }
 }
 
-/// Receives ARKit callbacks on the frame queue and turns depth frames into readings.
+/// Receives ARKit callbacks on the frame queue and turns depth frames into readings
+/// (nearest surface in the center) and path snapshots (what is in the walking path).
 final class DepthFrameDelegate: NSObject, ARSessionDelegate {
     /// Fraction of the depth map's width and height to analyze, centered.
     static let centerFraction = 0.3
     /// Process at most ~10 frames per second; ARKit delivers up to 60.
     static let minimumInterval: TimeInterval = 0.1
+    /// Look for people on every 3rd processed frame (about 3 times a second).
+    static let peopleEveryNthFrame = 3
 
     private let semantic: DepthSemantic
     private let onReading: @Sendable (DepthReading) -> Void
+    private let onSnapshot: @Sendable (PathSnapshot) -> Void
     private let onEvent: @Sendable (DepthSessionEvent) -> Void
-    /// Only touched on the frame queue.
+    // Only touched on the frame queue.
     private var lastProcessed: TimeInterval = 0
+    private var processedFrames = 0
+    private var pathScene = PathScene()
+    private let peopleRequest: VNDetectHumanRectanglesRequest = {
+        let request = VNDetectHumanRectanglesRequest()
+        request.upperBodyOnly = false
+        return request
+    }()
 
     init(semantic: DepthSemantic,
          onReading: @escaping @Sendable (DepthReading) -> Void,
+         onSnapshot: @escaping @Sendable (PathSnapshot) -> Void,
          onEvent: @escaping @Sendable (DepthSessionEvent) -> Void) {
         self.semantic = semantic
         self.onReading = onReading
+        self.onSnapshot = onSnapshot
         self.onEvent = onEvent
     }
 
@@ -124,9 +146,86 @@ final class DepthFrameDelegate: NSObject, ARSessionDelegate {
         }
         let sample = Self.centerSample(of: depthData, timestamp: frame.timestamp)
         onReading(DepthAnalyzer.analyze(sample))
+
+        processedFrames += 1
+        // Path awareness needs ARKit to know where the phone is; while tracking is
+        // limited (just started, covered camera) positions jump, so skip those frames.
+        guard case .normal = frame.camera.trackingState,
+              let depthFrame = Self.depthFrame(from: frame, depthData: depthData) else { return }
+        let people = processedFrames % Self.peopleEveryNthFrame == 0
+            ? detectPeople(in: frame, depthWidth: depthFrame.width, depthHeight: depthFrame.height)
+            : nil
+        let snapshot = pathScene.process(depthFrame, detectedFloorHeight: Self.floorHeight(in: frame), detectedPeople: people)
+        onSnapshot(snapshot)
+    }
+
+    // MARK: Path awareness
+
+    /// Copies the whole depth map, plus the camera's intrinsics and pose, into a DepthFrame.
+    static func depthFrame(from frame: ARFrame, depthData: ARDepthData) -> DepthFrame? {
+        let depthMap = depthData.depthMap
+        guard CVPixelBufferGetPixelFormatType(depthMap) == kCVPixelFormatType_DepthFloat32 else { return nil }
+        let width = CVPixelBufferGetWidth(depthMap)
+        let height = CVPixelBufferGetHeight(depthMap)
+        let all = PixelRect(x: 0..<width, y: 0..<height)
+
+        CVPixelBufferLockBaseAddress(depthMap, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(depthMap, .readOnly) }
+        guard let base = CVPixelBufferGetBaseAddress(depthMap) else { return nil }
+        let rowBytes = CVPixelBufferGetBytesPerRow(depthMap)
+        var depths: [Float] = []
+        depths.reserveCapacity(width * height)
+        for y in 0..<height {
+            let row = base.advanced(by: y * rowBytes).assumingMemoryBound(to: Float32.self)
+            for x in 0..<width { depths.append(row[x]) }
+        }
+        let confidences = confidenceValues(depthData.confidenceMap, width: width, height: height, region: (all.x, all.y))
+
+        // ARKit's intrinsics are for the full camera image; scale them to the depth map.
+        let k = frame.camera.intrinsics
+        let scale = Float(width) / Float(frame.camera.imageResolution.width)
+        let intrinsics = CameraIntrinsics(fx: k.columns.0.x, fy: k.columns.1.y,
+                                          cx: k.columns.2.x, cy: k.columns.2.y).scaled(by: scale)
+        let t = frame.camera.transform
+        let pose = CameraPose(columns: [t.columns.0.x, t.columns.0.y, t.columns.0.z, t.columns.0.w,
+                                        t.columns.1.x, t.columns.1.y, t.columns.1.z, t.columns.1.w,
+                                        t.columns.2.x, t.columns.2.y, t.columns.2.z, t.columns.2.w,
+                                        t.columns.3.x, t.columns.3.y, t.columns.3.z, t.columns.3.w])
+        return DepthFrame(width: width, height: height, depths: depths, confidences: confidences,
+                          intrinsics: intrinsics, pose: pose, timestamp: frame.timestamp)
+    }
+
+    /// Height of the floor plane ARKit has found below the camera, if any.
+    static func floorHeight(in frame: ARFrame) -> Float? {
+        let cameraHeight = frame.camera.transform.columns.3.y
+        let floors = frame.anchors.compactMap { anchor -> Float? in
+            guard let plane = anchor as? ARPlaneAnchor, case .floor = plane.classification else { return nil }
+            let height = plane.transform.columns.3.y
+            return height < cameraHeight - 0.5 ? height : nil
+        }
+        return floors.max()  // the closest floor below the camera
+    }
+
+    /// Finds people in the camera image with Vision and returns their boxes in depth-map
+    /// pixels. Vision gets the image upright (`.right` for a portrait iPhone).
+    private func detectPeople(in frame: ARFrame, depthWidth: Int, depthHeight: Int) -> [PixelRect] {
+        let handler = VNImageRequestHandler(cvPixelBuffer: frame.capturedImage, orientation: .right, options: [:])
+        do {
+            try handler.perform([peopleRequest])
+        } catch {
+            return []
+        }
+        return (peopleRequest.results ?? []).compactMap { person in
+            guard person.confidence >= 0.5 else { return nil }
+            let box = person.boundingBox
+            return PixelRect.fromPortraitVisionBox(minX: Float(box.minX), minY: Float(box.minY),
+                                                   maxX: Float(box.maxX), maxY: Float(box.maxY),
+                                                   depthWidth: depthWidth, depthHeight: depthHeight)
+        }
     }
 
     func sessionWasInterrupted(_ session: ARSession) {
+        pathScene.reset()  // positions after an interruption don't line up with the old map
         onEvent(.interrupted)
     }
 
