@@ -9,8 +9,10 @@ import Foundation
 // - works out which way the person is walking from ARKit's tracking, and notices sudden
 //   turns or lunges;
 // - looks for things in a body-wide corridor along that direction and gives them a rough
-//   kind (wall, pole, step, something on the floor, other obstacle) from their shape;
-// - follows people found by Vision and predicts whether they will cross the person's path.
+//   kind (wall, step, something on the floor, other obstacle) from their shape;
+// - follows people found by Vision (confirmed by a stick-figure body pose) and predicts
+//   whether they will cross the person's path. People and hands are kept off the map, so
+//   an arm or a hand is never reported as an obstacle.
 // `PathAlertPolicy` then decides what is worth saying.
 //
 // Limits: it only knows what the camera has seen, the corridor shape is a simple
@@ -171,6 +173,12 @@ struct ObstacleMap {
     mutating func forget(olderThan time: TimeInterval) {
         cells = cells.filter { time - $0.value.lastSeen <= memory }
     }
+
+    /// Removes everything within `radius` of a point: where a person or a hand is now,
+    /// so what was mapped of them a moment ago doesn't linger as an obstacle.
+    mutating func clear(around point: FloorVector, radius: Float) {
+        cells = cells.filter { (center(of: $0.key) - point).length > radius }
+    }
 }
 
 // MARK: Hazards in the path
@@ -178,7 +186,6 @@ struct ObstacleMap {
 struct PathHazard: Equatable {
     enum Kind: CaseIterable, Equatable {
         case wall
-        case pole
         case step
         case floorObject
         case obstacle
@@ -193,7 +200,6 @@ struct PathHazard: Equatable {
         var name: String {
             switch self {
             case .wall: "Wall"
-            case .pole: "Pole"
             case .step: "Step"
             case .floorObject: "Something on the floor"
             case .obstacle: "Obstacle"
@@ -237,7 +243,7 @@ enum PathHazardFinder {
         if top <= 0.3 && width >= 0.9 { return .step }
         if top <= 0.5 { return .floorObject }
         if width >= 1.0 && top >= 1.0 { return .wall }
-        if width <= 0.35 && top >= 1.0 { return .pole }
+        // Everything else, including posts and poles, is an obstacle.
         return .obstacle
     }
 
@@ -485,6 +491,16 @@ struct PersonTracker {
 
 // MARK: Scene
 
+/// A person Vision found in the current picture, matched to the people being tracked.
+struct PersonInView: Equatable {
+    /// The tracked person's id (the same from frame to frame).
+    var id: Int
+    /// Meters, along the floor, to the near side of them.
+    var distance: Double
+    /// About to cross the user's path.
+    var inPath: Bool
+}
+
 /// What the path-aware mode knows after a frame.
 struct PathSnapshot: Equatable {
     var time: TimeInterval
@@ -499,6 +515,9 @@ struct PathSnapshot: Equatable {
     var floorKnown: Bool
     /// Everything within a few meters, for the boxes on the camera view. People first.
     var objects: [SeenObject] = []
+    /// One entry per person box passed to `PathScene.process` (nil where their distance
+    /// couldn't be measured), in the same order. Kept for frames without a new detection.
+    var peopleInView: [PersonInView?] = []
 }
 
 /// Combines the map, motion and people into a snapshot for each depth frame.
@@ -516,7 +535,13 @@ struct PathScene {
     private var objectIDs = ObjectTracker()
     private var floorHeight: Float?
     private var personBoxes: [PixelRect] = []
+    private var handBoxes: [PixelRect] = []
     private var personBoxesTime: TimeInterval = -.infinity
+    private var peopleInView: [PersonInView?] = []
+
+    /// Map cells this close to a person, or to a hand, are cleared when they are seen.
+    static let personClearance: Float = 0.7
+    static let handClearance: Float = 0.3
 
     mutating func reset() {
         motion.reset()
@@ -525,26 +550,36 @@ struct PathScene {
         objectIDs.reset()
         floorHeight = nil
         personBoxes = []
+        handBoxes = []
         personBoxesTime = -.infinity
+        peopleInView = []
     }
 
     /// - Parameters:
     ///   - detectedFloorHeight: world y of the floor plane ARKit found, if any.
     ///   - detectedPeople: boxes around people Vision found in this frame (depth-map
-    ///     pixels), or nil when people detection didn't run on this frame.
-    mutating func process(_ frame: DepthFrame, detectedFloorHeight: Float?, detectedPeople: [PixelRect]?) -> PathSnapshot {
+    ///     pixels, covering their whole stick figure including arms and hands), or nil
+    ///     when people detection didn't run on this frame.
+    ///   - detectedHands: boxes around hands found in this frame (anyone's, including the
+    ///     user's own), or nil when hand detection didn't run.
+    mutating func process(_ frame: DepthFrame, detectedFloorHeight: Float?, detectedPeople: [PixelRect]?,
+                          detectedHands: [PixelRect]? = nil) -> PathSnapshot {
         let time = frame.timestamp
         let camera = frame.pose.position
 
         if let detectedPeople {
             personBoxes = detectedPeople
+            handBoxes = detectedHands ?? []
             personBoxesTime = time
         } else if time - personBoxesTime > Self.personBoxLifetime {
             personBoxes = []
+            handBoxes = []
+            peopleInView = []
         }
 
-        // People are left out of the map: they move, and are tracked separately.
-        let points = frame.worldPoints(step: Self.pointStep, excluding: personBoxes)
+        // People and hands are left out of the map: they move, and people are tracked
+        // separately.
+        let points = frame.worldPoints(step: Self.pointStep, excluding: personBoxes + handBoxes)
 
         if let detected = detectedFloorHeight, detected < camera.y - 0.5, detected > camera.y - 2.3 {
             floorHeight = detected
@@ -562,13 +597,24 @@ struct PathScene {
 
         let motionState = motion.update(position: camera, facing: frame.pose.facing, time: time)
 
+        var detectedPositions: [FloorVector?] = []
         if let detectedPeople {
-            let positions = detectedPeople.compactMap { box -> FloorVector? in
+            detectedPositions = detectedPeople.map { box -> FloorVector? in
                 guard let depth = frame.medianDepth(in: box.central(0.5)) else { return nil }
                 let center = box.center
                 return frame.worldPoint(x: center.x, y: center.y, depth: depth).flat
             }
-            people.update(detections: positions, time: time)
+            people.update(detections: detectedPositions.compactMap { $0 }, time: time)
+            // Whatever was mapped where people and hands are now was them, not an obstacle.
+            for position in detectedPositions.compactMap({ $0 }) {
+                obstacles.clear(around: position, radius: Self.personClearance)
+            }
+            for hand in detectedHands ?? [] {
+                guard let depth = frame.medianDepth(in: hand) else { continue }
+                let center = hand.center
+                obstacles.clear(around: frame.worldPoint(x: center.x, y: center.y, depth: depth).flat,
+                                radius: Self.handClearance)
+            }
         } else {
             people.forget(olderThan: time)
         }
@@ -580,6 +626,20 @@ struct PathScene {
             PersonTracker.threat(from: $0, userPosition: camera.flat, userVelocity: motionState.velocity)
         }
         let threat = threats.compactMap { $0 }.min { $0.distance < $1.distance }
+
+        if detectedPeople != nil {
+            // Match each detection to the tracked person now at its position.
+            peopleInView = detectedPositions.map { position in
+                guard let position,
+                      let index = people.people.indices.min(by: {
+                          (people.people[$0].position - position).length < (people.people[$1].position - position).length
+                      }) else { return nil }
+                let person = people.people[index]
+                return PersonInView(id: person.id,
+                                    distance: Double(max(0, (position - camera.flat).length - PersonTracker.bodyRadius)),
+                                    inPath: threats[index] != nil)
+            }
+        }
 
         // Boxes: people (a standing-height box around each), then everything on the map.
         var objects: [SeenObject] = []
@@ -600,6 +660,7 @@ struct PathScene {
         }
 
         return PathSnapshot(time: time, motion: motionState, hazard: hazard, personThreat: threat,
-                            peopleTracked: people.people.count, floorKnown: floorKnown, objects: objects)
+                            peopleTracked: people.people.count, floorKnown: floorKnown, objects: objects,
+                            peopleInView: peopleInView)
     }
 }

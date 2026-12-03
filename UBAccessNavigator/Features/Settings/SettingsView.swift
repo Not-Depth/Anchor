@@ -68,7 +68,7 @@ struct SettingsView: View {
                 } footer: {
                     switch settings.nearbyAlertMode {
                     case .path:
-                        Text("Warns only about things you are walking toward, for example “Pole ahead, 2 meters.”, and about people about to cross your path. Standing still, it stays quiet unless you turn suddenly. The warning distance grows when you walk faster. Kinds (wall, pole, step, something on the floor) are rough guesses from shape. It can miss glass, drop-offs and things the camera hasn't seen. Keep using your cane, guide dog or other usual mobility aids.")
+                        Text("Warns only about things you are walking toward, for example “Obstacle ahead, 2 meters.”, and about people about to cross your path. Standing still, it stays quiet unless you turn suddenly. The warning distance grows when you walk faster. Kinds (wall, step, something on the floor) are rough guesses from shape; people are confirmed by finding their stick figure. It can miss glass, drop-offs and things the camera hasn't seen. Keep using your cane, guide dog or other usual mobility aids.")
                     case .center:
                         Text("Alerts say how far away the nearest surface is in the center of the camera view, for example “Warning, object 1.2 meters away.” Within 0.5 m they also say “Back up.” They do not identify objects and can miss hazards such as glass, thin poles or drop-offs. Keep using your cane, guide dog or other usual mobility aids.")
                     }

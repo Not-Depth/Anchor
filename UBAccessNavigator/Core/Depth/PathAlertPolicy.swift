@@ -37,7 +37,7 @@ struct PathAlertPolicy {
     /// Within `stopDistance`, the warning repeats this often while still heading for it.
     var stopRepeatInterval: TimeInterval = 2.0
     /// No two warnings closer together than this, so a kind that flickers between frames
-    /// ("obstacle", "pole") isn't announced twice in a row.
+    /// ("obstacle", "wall") isn't announced twice in a row.
     var minimumGap: TimeInterval = 1.5
 
     private var last: (alert: Alert, distance: Double, time: TimeInterval)?
@@ -108,7 +108,7 @@ struct PathAlertPolicy {
 extension SpokenPhrases {
     static let personApproaching = "Person approaching."
 
-    /// Path-aware warning, e.g. "Pole ahead, 1.5 meters." or, within the stop distance,
+    /// Path-aware warning, e.g. "Obstacle ahead, 1.5 meters." or, within the stop distance,
     /// "Stop. Wall right in front of you."
     static func pathWarning(_ hazard: PathHazard) -> String {
         guard let distance = PathAlertPolicy.spokenDistance(hazard.distance) else {

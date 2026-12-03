@@ -254,10 +254,19 @@ final class PathHazardTests: XCTestCase {
         XCTAssertEqual(hazard.distance, 2.0, accuracy: 0.11)
     }
 
-    func testLightPostIsAPole() {
+    func testLightPostIsAnObstacle() {
+        // Poles and posts aren't a kind of their own.
         var map = ObstacleMap()
         block(&map, x: -0.1...0.1, z: -1.6 ... -1.45, heights: 0.1...1.9)
-        XCTAssertEqual(nearest(map)?.kind, .pole)
+        XCTAssertEqual(nearest(map)?.kind, .obstacle)
+    }
+
+    func testClearingAroundAPersonRemovesWhatWasMappedOfThem() {
+        var map = ObstacleMap()
+        block(&map, x: -0.1...0.1, z: -1.6 ... -1.45, heights: 0.1...1.9)   // an arm, say
+        block(&map, x: -1.5...1.5, z: -3.05 ... -3.0, heights: 0.1...1.9)   // a wall behind
+        map.clear(around: FloorVector(x: 0, z: -1.5), radius: 0.7)
+        XCTAssertEqual(nearest(map)?.kind, .wall)
     }
 
     func testRockIsSomethingOnTheFloor() {
@@ -362,11 +371,25 @@ final class PathSceneTests: XCTestCase {
         XCTAssertEqual(hazard.distance, 2.0, accuracy: 0.25)
     }
 
-    func testPoleInThePathIsAPole() throws {
+    func testPoleInThePathIsAnObstacle() throws {
         var path = PathScene()
         let scene = SyntheticScene(shapes: [.pole(x: 0.1, z: -3.5, radius: 0.08, height: 3)])
         let snapshots = walk(scene, from: WorldPoint(x: 0, y: 1.4, z: 0), velocity: FloorVector(x: 0, z: -1), seconds: 1.5, into: &path)
-        XCTAssertEqual(snapshots.last?.hazard?.kind, .pole)
+        XCTAssertEqual(snapshots.last?.hazard?.kind, .obstacle)
+    }
+
+    func testHandsAreNeverMapped() throws {
+        // A "hand" box in front of the camera: whatever is behind it isn't mapped.
+        var path = PathScene()
+        let scene = SyntheticScene(shapes: [.pole(x: 0, z: -2.0, radius: 0.08, height: 3)])
+        let everything = PixelRect(x: 0..<SyntheticScene.width, y: 0..<SyntheticScene.height)
+        for i in 0...10 {
+            let pose = SyntheticScene.pose(at: WorldPoint(x: 0, y: 1.4, z: Float(-0.05 * Double(i))))
+            let snapshot = path.process(scene.frame(pose: pose, time: 100 + Double(i) / 10), detectedFloorHeight: 0,
+                                        detectedPeople: [], detectedHands: [everything])
+            XCTAssertNil(snapshot.hazard)
+            XCTAssertTrue(snapshot.objects.isEmpty)
+        }
     }
 
     func testRockOnTheFloorIsFound() throws {
@@ -408,7 +431,7 @@ final class SeenObjectTests: XCTestCase {
 
     func testEverythingNearbyGetsALabeledBoxThatKeepsItsID() throws {
         var path = PathScene()
-        // A pole ahead and a wall off to the left, out of the path.
+        // A post ahead and a wall off to the left, out of the path.
         let scene = SyntheticScene(shapes: [
             .pole(x: 0.1, z: -3.2, radius: 0.08, height: 3),
             .box(min: WorldPoint(x: -3.0, y: 0, z: -4.2), max: WorldPoint(x: -0.9, y: 2.5, z: -4.0)),
@@ -416,14 +439,14 @@ final class SeenObjectTests: XCTestCase {
         let snapshots = walk(scene, from: WorldPoint(x: 0, y: 1.4, z: 0), velocity: FloorVector(x: 0, z: -0.8),
                              seconds: 1.5, into: &path)
         let last = try XCTUnwrap(snapshots.last)
-        let pole = try XCTUnwrap(last.objects.first { $0.kind == .pole })
+        let pole = try XCTUnwrap(last.objects.first { $0.kind == .obstacle })
         XCTAssertTrue(pole.inPath)
         XCTAssertEqual(pole.distance, 2.0, accuracy: 0.3)
         XCTAssertGreaterThan(pole.maximum.y - pole.minimum.y, 1.0)
         let wall = try XCTUnwrap(last.objects.first { $0.kind == .wall })
         XCTAssertFalse(wall.inPath)
-        // The same pole keeps the same id from frame to frame, so its box can follow it.
-        let earlier = try XCTUnwrap(snapshots[snapshots.count - 4].objects.first { $0.kind == .pole })
+        // The same post keeps the same id from frame to frame, so its box can follow it.
+        let earlier = try XCTUnwrap(snapshots[snapshots.count - 4].objects.first { $0.kind == .obstacle })
         XCTAssertEqual(earlier.id, pole.id)
         XCTAssertEqual(PathHazard.Kind.floorObject.boxLabel, "Floor object")
     }
@@ -433,6 +456,69 @@ final class SeenObjectTests: XCTestCase {
         tracker.update(detections: [FloorVector(x: 0, z: -3)], time: 0)
         let person = try XCTUnwrap(tracker.people.first)
         XCTAssertNotNil(PersonTracker.threat(from: person, userPosition: .zero, userVelocity: FloorVector(x: 0, z: -1)))
+    }
+}
+
+// MARK: - Stick figures
+
+final class HumanPoseTests: XCTestCase {
+    private func joints(_ names: [BodyJoint], confidence: Float = 0.9) -> [BodyJoint: (point: VisionPoint, confidence: Float)] {
+        let layout: [BodyJoint: VisionPoint] = [
+            .nose: VisionPoint(x: 0.5, y: 0.85), .neck: VisionPoint(x: 0.5, y: 0.75),
+            .leftEye: VisionPoint(x: 0.48, y: 0.87), .rightEye: VisionPoint(x: 0.52, y: 0.87),
+            .leftEar: VisionPoint(x: 0.46, y: 0.86), .rightEar: VisionPoint(x: 0.54, y: 0.86),
+            .leftShoulder: VisionPoint(x: 0.42, y: 0.74), .rightShoulder: VisionPoint(x: 0.58, y: 0.74),
+            .leftElbow: VisionPoint(x: 0.38, y: 0.6), .rightElbow: VisionPoint(x: 0.62, y: 0.6),
+            .leftWrist: VisionPoint(x: 0.25, y: 0.62), .rightWrist: VisionPoint(x: 0.64, y: 0.48),
+            .root: VisionPoint(x: 0.5, y: 0.5), .leftHip: VisionPoint(x: 0.45, y: 0.5), .rightHip: VisionPoint(x: 0.55, y: 0.5),
+            .leftKnee: VisionPoint(x: 0.45, y: 0.3), .rightKnee: VisionPoint(x: 0.55, y: 0.3),
+            .leftAnkle: VisionPoint(x: 0.45, y: 0.1), .rightAnkle: VisionPoint(x: 0.55, y: 0.1),
+        ]
+        return Dictionary(uniqueKeysWithValues: names.map { ($0, (layout[$0]!, confidence)) })
+    }
+
+    func testAWholeStickFigureIsAPerson() throws {
+        let skeleton = HumanSkeleton(joints: joints(Array(BodyJoint.allCases.filter { ![.leftEye, .rightEye, .leftEar, .rightEar].contains($0) })))
+        XCTAssertTrue(skeleton.isConfirmedHuman)
+        XCTAssertEqual(skeleton.visibleBones.count, HumanSkeleton.bones.count)
+        // The box reaches past the outstretched hand and above the head.
+        let bounds = try XCTUnwrap(skeleton.bounds)
+        XCTAssertLessThan(bounds.minX, 0.25)
+        XCTAssertGreaterThan(bounds.maxY, 0.9)
+    }
+
+    func testHeadAndShouldersAreEnoughCloseUp() {
+        XCTAssertTrue(HumanSkeleton(joints: joints([.nose, .neck, .leftShoulder, .rightShoulder, .leftElbow])).isConfirmedHuman)
+    }
+
+    func testAnArmOrHandAloneIsNotAPerson() {
+        XCTAssertFalse(HumanSkeleton(joints: joints([.leftShoulder, .leftElbow, .leftWrist])).isConfirmedHuman)
+        XCTAssertFalse(HumanSkeleton(joints: joints([.leftWrist, .rightWrist, .leftElbow, .rightElbow, .leftKnee])).isConfirmedHuman)
+        // Low-confidence joints don't count.
+        XCTAssertFalse(HumanSkeleton(joints: joints(Array(BodyJoint.allCases), confidence: 0.1)).isConfirmedHuman)
+    }
+
+    func testHandBoxCoversTheWholeHand() throws {
+        let fingers = [(VisionPoint(x: 0.5, y: 0.5), Float(0.9)), (VisionPoint(x: 0.55, y: 0.6), 0.9), (VisionPoint(x: 0.6, y: 0.55), 0.9)]
+        let box = try XCTUnwrap(HandPose.bounds(of: fingers))
+        XCTAssertLessThan(box.minX, 0.5)
+        XCTAssertGreaterThan(box.maxY, 0.6)
+        XCTAssertNil(HandPose.bounds(of: Array(fingers.prefix(2))))
+    }
+
+    func testVisionPointsMapToTheCameraImage() {
+        // Top right of the portrait picture = top left of ARKit's landscape image.
+        let point = VisionPoint(x: 1, y: 1).imagePoint
+        XCTAssertEqual(point.x, 0)
+        XCTAssertEqual(point.y, 0)
+    }
+
+    func testNothingIsDrawnOverAPerson() {
+        let person = ObjectBox(id: -1, label: "Person · 2.0 m", rect: CGRect(x: 100, y: 100, width: 80, height: 200),
+                               highlighted: false, isPerson: true)
+        let hand = ObjectBox(id: 3, label: "Obstacle · 1.9 m", rect: CGRect(x: 170, y: 150, width: 30, height: 30), highlighted: true)
+        let wall = ObjectBox(id: 4, label: "Wall · 3.0 m", rect: CGRect(x: 250, y: 50, width: 100, height: 300), highlighted: false)
+        XCTAssertEqual(BoxLayout.removingOverlapsWithPeople([person, hand, wall]).map(\.id), [-1, 4])
     }
 }
 
@@ -452,11 +538,11 @@ final class PathAlertPolicyTests: XCTestCase {
         XCTAssertNil(policy.update(snapshot(hazard: PathHazard(kind: .wall, distance: 1.0), walking: false), now: 0))
     }
 
-    func testWalkingTowardAPoleWarns() {
+    func testWalkingTowardAnObstacleWarns() {
         var policy = PathAlertPolicy(alertDistance: 1.5)
-        let pole = PathHazard(kind: .pole, distance: 1.9)
-        XCTAssertEqual(policy.update(snapshot(hazard: pole, walking: true), now: 0), .hazard(pole))
-        XCTAssertEqual(SpokenPhrases.pathWarning(pole), "Pole ahead, 2 meters.")
+        let post = PathHazard(kind: .obstacle, distance: 1.9)
+        XCTAssertEqual(policy.update(snapshot(hazard: post, walking: true), now: 0), .hazard(post))
+        XCTAssertEqual(SpokenPhrases.pathWarning(post), "Obstacle ahead, 2 meters.")
     }
 
     func testWarningDistanceGrowsWithWalkingSpeed() {
@@ -483,8 +569,8 @@ final class PathAlertPolicyTests: XCTestCase {
     func testANewKindIsAnnouncedButNotWithinTheMinimumGap() {
         var policy = PathAlertPolicy(alertDistance: 1.5)
         XCTAssertNotNil(policy.update(snapshot(hazard: PathHazard(kind: .obstacle, distance: 1.8), walking: true), now: 0))
-        XCTAssertNil(policy.update(snapshot(hazard: PathHazard(kind: .pole, distance: 1.7), walking: true), now: 0.5))
-        XCTAssertNotNil(policy.update(snapshot(hazard: PathHazard(kind: .pole, distance: 1.6), walking: true), now: 1.6))
+        XCTAssertNil(policy.update(snapshot(hazard: PathHazard(kind: .wall, distance: 1.7), walking: true), now: 0.5))
+        XCTAssertNotNil(policy.update(snapshot(hazard: PathHazard(kind: .wall, distance: 1.6), walking: true), now: 1.6))
     }
 
     func testSuddenTurnAnnouncesWhatIsNowInFront() {

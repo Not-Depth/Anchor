@@ -137,11 +137,16 @@ final class DepthFrameDelegate: NSObject, ARSessionDelegate {
     private var lastProcessed: TimeInterval = 0
     private var processedFrames = 0
     private var pathScene = PathScene()
-    private let peopleRequest: VNDetectHumanRectanglesRequest = {
-        let request = VNDetectHumanRectanglesRequest()
-        request.upperBodyOnly = false
+    /// Stick figures: a person counts as a person only if Vision finds enough of one.
+    private let bodyPoseRequest = VNDetectHumanBodyPoseRequest()
+    /// Hands (anyone's, including the user's), so they are never mapped as obstacles.
+    private let handPoseRequest: VNDetectHumanHandPoseRequest = {
+        let request = VNDetectHumanHandPoseRequest()
+        request.maximumHandCount = 4
         return request
     }()
+    /// The people found on the last detection frame, for drawing between detections.
+    private var lastSkeletons: [HumanSkeleton] = []
 
     init(semantic: DepthSemantic,
          onReading: @escaping @Sendable (DepthReading) -> Void,
@@ -184,19 +189,78 @@ final class DepthFrameDelegate: NSObject, ARSessionDelegate {
         // limited (just started, covered camera) positions jump, so skip those frames.
         guard case .normal = frame.camera.trackingState,
               let depthFrame = Self.depthFrame(from: frame, depthData: depthData) else { return }
-        let people = processedFrames % Self.peopleEveryNthFrame == 0
-            ? detectPeople(in: frame, depthWidth: depthFrame.width, depthHeight: depthFrame.height)
-            : nil
-        let snapshot = pathScene.process(depthFrame, detectedFloorHeight: Self.floorHeight(in: frame), detectedPeople: people)
+        var personRects: [PixelRect]?
+        var handRects: [PixelRect]?
+        if processedFrames % Self.peopleEveryNthFrame == 0 {
+            let found = detectPeople(in: frame)
+            // Keep each skeleton and its depth-map box together, in the same order.
+            var skeletons: [HumanSkeleton] = []
+            var rects: [PixelRect] = []
+            for skeleton in found.skeletons {
+                guard let rect = skeleton.bounds?.depthPixels(width: depthFrame.width, height: depthFrame.height) else { continue }
+                skeletons.append(skeleton)
+                rects.append(rect)
+            }
+            lastSkeletons = skeletons
+            personRects = rects
+            handRects = found.hands.compactMap { $0.depthPixels(width: depthFrame.width, height: depthFrame.height) }
+        }
+        let snapshot = pathScene.process(depthFrame, detectedFloorHeight: Self.floorHeight(in: frame),
+                                         detectedPeople: personRects, detectedHands: handRects)
+        if snapshot.peopleInView.isEmpty { lastSkeletons = [] }
         onSnapshot(snapshot)
-        onBoxes(Self.screenBoxes(for: snapshot.objects, camera: frame.camera, pose: depthFrame.pose, viewport: viewport.value))
+
+        guard let viewport = viewport.value, viewport.size.width > 0, viewport.size.height > 0 else {
+            onBoxes([])
+            return
+        }
+        let people = Self.personBoxes(for: lastSkeletons, info: snapshot.peopleInView, frame: frame, viewport: viewport)
+        let things = Self.screenBoxes(for: snapshot.objects.filter { $0.kind != .person }, camera: frame.camera,
+                                      pose: depthFrame.pose, viewport: viewport)
+        onBoxes(BoxLayout.removingOverlapsWithPeople(people + things))
+    }
+
+    /// Boxes and stick figures for the people Vision found, placed on the camera view with
+    /// ARKit's display transform (which accounts for rotation and the cropped edges).
+    static func personBoxes(for skeletons: [HumanSkeleton], info: [PersonInView?], frame: ARFrame,
+                            viewport: CameraViewport) -> [ObjectBox] {
+        let transform = frame.displayTransform(for: viewport.orientation, viewportSize: viewport.size)
+        func toView(_ point: VisionPoint) -> CGPoint {
+            let image = point.imagePoint
+            let normalized = CGPoint(x: CGFloat(image.x), y: CGFloat(image.y)).applying(transform)
+            return CGPoint(x: normalized.x * viewport.size.width, y: normalized.y * viewport.size.height)
+        }
+        var boxes: [ObjectBox] = []
+        for (index, skeleton) in skeletons.enumerated() {
+            guard let bounds = skeleton.bounds else { continue }
+            let corners = [VisionPoint(x: bounds.minX, y: bounds.minY), VisionPoint(x: bounds.maxX, y: bounds.minY),
+                           VisionPoint(x: bounds.minX, y: bounds.maxY), VisionPoint(x: bounds.maxX, y: bounds.maxY)].map(toView)
+            let xs = corners.map(\.x), ys = corners.map(\.y)
+            let rect = CGRect(x: xs.min()!, y: ys.min()!, width: xs.max()! - xs.min()!, height: ys.max()! - ys.min()!)
+            let person = index < info.count ? info[index] : nil
+            var head: CGRect?
+            if let circle = skeleton.head {
+                let c = toView(circle.center)
+                let edge = toView(VisionPoint(x: circle.center.x + circle.radius, y: circle.center.y))
+                let r = hypot(edge.x - c.x, edge.y - c.y)
+                head = CGRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r)
+            }
+            boxes.append(ObjectBox(
+                id: -(person?.id ?? 1000 + index),
+                label: person.map { "Person · \(String(format: "%.1f", $0.distance)) m" } ?? "Person",
+                rect: rect,
+                highlighted: person?.inPath ?? false,
+                isPerson: true,
+                bones: skeleton.visibleBones.map { BoneLine(from: toView($0.0), to: toView($0.1)) },
+                head: head))
+        }
+        return boxes
     }
 
     /// Projects each object's 3D box onto the camera view and takes the rectangle around
     /// it. Corners behind the camera are left out; boxes off screen or tiny are dropped.
     static func screenBoxes(for objects: [SeenObject], camera: ARCamera, pose: CameraPose,
-                            viewport: CameraViewport?) -> [ObjectBox] {
-        guard let viewport, viewport.size.width > 0, viewport.size.height > 0 else { return [] }
+                            viewport: CameraViewport) -> [ObjectBox] {
         let screen = CGRect(origin: .zero, size: viewport.size)
         var boxes: [ObjectBox] = []
         for object in objects {
@@ -267,24 +331,45 @@ final class DepthFrameDelegate: NSObject, ARSessionDelegate {
 
     /// Finds people in the camera image with Vision and returns their boxes in depth-map
     /// pixels. Vision gets the image upright (`.right` for a portrait iPhone).
-    private func detectPeople(in frame: ARFrame, depthWidth: Int, depthHeight: Int) -> [PixelRect] {
+    /// Finds stick figures (confirmed people only) and hands in the camera image. Vision
+    /// gets the image upright (`.right` for a portrait iPhone).
+    private func detectPeople(in frame: ARFrame) -> (skeletons: [HumanSkeleton], hands: [VisionRect]) {
         let handler = VNImageRequestHandler(cvPixelBuffer: frame.capturedImage, orientation: .right, options: [:])
         do {
-            try handler.perform([peopleRequest])
+            try handler.perform([bodyPoseRequest, handPoseRequest])
         } catch {
-            return []
+            return ([], [])
         }
-        return (peopleRequest.results ?? []).compactMap { person in
-            guard person.confidence >= 0.5 else { return nil }
-            let box = person.boundingBox
-            return PixelRect.fromPortraitVisionBox(minX: Float(box.minX), minY: Float(box.minY),
-                                                   maxX: Float(box.maxX), maxY: Float(box.maxY),
-                                                   depthWidth: depthWidth, depthHeight: depthHeight)
+        let skeletons = (bodyPoseRequest.results ?? []).compactMap { observation -> HumanSkeleton? in
+            guard let points = try? observation.recognizedPoints(.all) else { return nil }
+            var joints: [BodyJoint: (point: VisionPoint, confidence: Float)] = [:]
+            for (name, joint) in Self.jointNames {
+                guard let point = points[name] else { continue }
+                joints[joint] = (VisionPoint(x: Float(point.location.x), y: Float(point.location.y)), point.confidence)
+            }
+            let skeleton = HumanSkeleton(joints: joints)
+            return skeleton.isConfirmedHuman ? skeleton : nil
         }
+        let hands = (handPoseRequest.results ?? []).compactMap { observation -> VisionRect? in
+            guard let points = try? observation.recognizedPoints(.all) else { return nil }
+            return HandPose.bounds(of: points.values.map {
+                (VisionPoint(x: Float($0.location.x), y: Float($0.location.y)), $0.confidence)
+            })
+        }
+        return (skeletons, hands)
     }
+
+    private static let jointNames: [(VNHumanBodyPoseObservation.JointName, BodyJoint)] = [
+        (.nose, .nose), (.leftEye, .leftEye), (.rightEye, .rightEye), (.leftEar, .leftEar), (.rightEar, .rightEar),
+        (.neck, .neck), (.leftShoulder, .leftShoulder), (.rightShoulder, .rightShoulder),
+        (.leftElbow, .leftElbow), (.rightElbow, .rightElbow), (.leftWrist, .leftWrist), (.rightWrist, .rightWrist),
+        (.root, .root), (.leftHip, .leftHip), (.rightHip, .rightHip), (.leftKnee, .leftKnee),
+        (.rightKnee, .rightKnee), (.leftAnkle, .leftAnkle), (.rightAnkle, .rightAnkle),
+    ]
 
     func sessionWasInterrupted(_ session: ARSession) {
         pathScene.reset()  // positions after an interruption don't line up with the old map
+        lastSkeletons = []
         onEvent(.interrupted)
     }
 
