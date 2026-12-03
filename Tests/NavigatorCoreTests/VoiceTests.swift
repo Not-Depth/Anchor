@@ -3,27 +3,34 @@ import XCTest
 
 final class SpokenPhrasesTests: XCTestCase {
     func testIntroIsSpokenAsItsOwnPhrase() throws {
-        let map = try TestSupport.demoMap()
-        let route = try RoutePlanner(map: map).route(from: "plaza", to: "room-201").get()
-        XCTAssertEqual(RouteGuidance(route: route).introText, "Fictional demo route to Room 201 (demo lab).")
+        let map = try TestSupport.campusMap()
+        let route = try RoutePlanner(map: map).route(from: "north-entrance", to: "room-301").get()
+        XCTAssertEqual(RouteGuidance(route: route).introText, "Route to Classroom 301.")
     }
 
     func testCatalogHasEverythingSpokenOnARoute() throws {
-        let map = try TestSupport.demoMap()
+        let map = try TestSupport.campusMap()
         let catalog = Set(SpokenPhrases.all(in: map))
-        let route = try RoutePlanner(map: map).route(from: "plaza", to: "room-201").get()
+        let route = try RoutePlanner(map: map).route(from: "north-entrance", to: "room-301").get()
         let guidance = RouteGuidance(route: route)
 
         XCTAssertTrue(catalog.contains(guidance.introText))
         for step in guidance.steps {
             XCTAssertTrue(catalog.contains(step.spokenText), "Missing: \(step.spokenText)")
         }
-        XCTAssertTrue(catalog.contains("Start at North Plaza (outside). Arrival cue: Open paved area with a bike rack and benches."))
-        XCTAssertTrue(catalog.contains("You have arrived at Room 201 (demo lab)."))
+        XCTAssertTrue(catalog.contains("Start at North entrance (C100B). Arrival cue: A short vestibule between two pairs of double doors."))
+        XCTAssertTrue(catalog.contains("You have arrived at Classroom 301."))
+    }
+
+    func testFixedMessagesAreSeparateFromRoutePhrases() throws {
+        let map = try TestSupport.campusMap()
+        XCTAssertTrue(Set(SpokenPhrases.fixed()).isDisjoint(with: SpokenPhrases.routePhrases(in: map)))
+        XCTAssertEqual(Set(SpokenPhrases.all(in: map)),
+                       Set(SpokenPhrases.fixed()).union(SpokenPhrases.routePhrases(in: map)))
     }
 
     func testCatalogCoversEveryStartAndDestinationPair() throws {
-        let map = try TestSupport.demoMap()
+        let map = try TestSupport.campusMap()
         let catalog = Set(SpokenPhrases.all(in: map))
         let planner = RoutePlanner(map: map)
         var routes = 0
@@ -40,7 +47,7 @@ final class SpokenPhrasesTests: XCTestCase {
     }
 
     func testCatalogHasFixedMessages() throws {
-        let catalog = Set(SpokenPhrases.all(in: try TestSupport.demoMap()))
+        let catalog = Set(SpokenPhrases.all(in: try TestSupport.campusMap()))
         XCTAssertTrue(catalog.contains(SpokenPhrases.voiceTest))
         XCTAssertTrue(catalog.contains(SpokenPhrases.depthReadingsUnavailable))
         XCTAssertTrue(catalog.contains(SpokenPhrases.depthReadingsRestored))
@@ -49,7 +56,7 @@ final class SpokenPhrasesTests: XCTestCase {
     /// Readings start at 0.1 m, and an alert can repeat up to the largest alert distance
     /// (2 m) plus the 0.25 m hysteresis.
     func testEveryDistanceAnAlertCanSpeakIsInCatalog() throws {
-        let catalog = Set(SpokenPhrases.all(in: try TestSupport.demoMap()))
+        let catalog = Set(SpokenPhrases.all(in: try TestSupport.campusMap()))
         for millimeters in 100...2250 {
             let phrase = SpokenPhrases.proximityWarning(atMeters: Double(millimeters) / 1000)
             XCTAssertTrue(catalog.contains(phrase), "Missing: \(phrase)")
@@ -71,14 +78,14 @@ final class SpokenPhrasesTests: XCTestCase {
     }
 
     func testCatalogIsSortedWithoutDuplicatesOrBlanks() throws {
-        let phrases = SpokenPhrases.all(in: try TestSupport.demoMap())
+        let phrases = SpokenPhrases.all(in: try TestSupport.campusMap())
         XCTAssertEqual(phrases, Array(Set(phrases)).sorted())
         XCTAssertFalse(phrases.contains { $0.trimmingCharacters(in: .whitespaces).isEmpty })
     }
 
     func testPublicEntryPointMatchesCatalog() throws {
-        XCTAssertEqual(try SpokenPhrases.all(mapJSON: TestSupport.demoMapData()),
-                       SpokenPhrases.all(in: try TestSupport.demoMap()))
+        XCTAssertEqual(try SpokenPhrases.all(mapJSON: TestSupport.campusMapData()),
+                       SpokenPhrases.all(in: try TestSupport.campusMap()))
     }
 }
 
@@ -106,19 +113,22 @@ final class VoiceClipManifestTests: XCTestCase {
         XCTAssertEqual(manifest.fileName(for: "A."), "a.mp3")
     }
 
-    /// The recorded voice must cover every phrase, or part of the app would switch to the
-    /// iPhone voice. If this fails after a map edit, run `swift run anchor-voice-clips`.
-    func testBundledClipsCoverEveryPhrase() throws {
+    /// The recorded voice must cover every fixed message (voice test, nearby alerts, floor
+    /// and depth problems): those are said most often and must always sound the same. Route
+    /// phrases change with the map; any without a clip are spoken by the iPhone voice.
+    /// If this fails, run `swift run anchor-voice-clips`.
+    func testBundledClipsCoverFixedMessagesAndNothingStale() throws {
         let directory = TestSupport.repositoryFile("UBAccessNavigator/Resources/Voice")
         let manifestURL = directory.appendingPathComponent("\(VoiceClipManifest.resourceName).json")
         guard FileManager.default.fileExists(atPath: manifestURL.path) else {
             throw XCTSkip("No voice clips yet. Record them with: swift run anchor-voice-clips")
         }
         let manifest = try VoiceClipManifest.decode(Data(contentsOf: manifestURL))
-        let phrases = SpokenPhrases.all(in: try TestSupport.demoMap())
+        let phrases = SpokenPhrases.all(in: try TestSupport.campusMap())
 
-        XCTAssertEqual(manifest.missing(from: phrases), [], "Run: swift run anchor-voice-clips")
-        XCTAssertEqual(Set(manifest.clips.keys), Set(phrases), "The manifest has clips for phrases the app no longer says")
+        XCTAssertEqual(manifest.missing(from: SpokenPhrases.fixed()), [], "Run: swift run anchor-voice-clips")
+        XCTAssertTrue(Set(manifest.clips.keys).isSubset(of: Set(phrases)),
+                      "The manifest has clips for phrases the app no longer says. Run: swift run anchor-voice-clips --prune")
 
         for file in Set(manifest.clips.values) {
             let attributes = try? FileManager.default.attributesOfItem(atPath: directory.appendingPathComponent(file).path)

@@ -6,8 +6,8 @@ async function choose(page, kind, name) {
   await page.getByRole('radio', { name, exact: true }).check();
   await expect(page.locator('#routes-view')).toBeVisible();
 }
-async function locations(page, destination = 'Room 201 (demo lab)') {
-  await choose(page, 'start', 'North Plaza (outside)');
+async function locations(page, destination = 'Classroom 301') {
+  await choose(page, 'start', 'North entrance (C100B)');
   await choose(page, 'destination', destination);
 }
 async function findRoute(page) {
@@ -31,22 +31,23 @@ test('native-style pickers require two different places and support back navigat
   await page.locator('#start-picker').click();
   await expect(page.getByRole('heading', { name: 'Floor 1', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Floor 2', exact: true })).toBeVisible();
-  await page.getByRole('radio', { name: 'North Plaza (outside)', exact: true }).check();
+  await expect(page.getByRole('heading', { name: 'Floor 3', exact: true })).toBeVisible();
+  await page.getByRole('radio', { name: 'North entrance (C100B)', exact: true }).check();
   await expect(page.locator('#start-picker')).toBeFocused();
   await page.locator('#start-picker').click();
-  await page.getByRole('radio', { name: 'North Plaza (outside)', exact: true }).click();
+  await page.getByRole('radio', { name: 'North entrance (C100B)', exact: true }).click();
   await expect(page.locator('#routes-view')).toBeVisible();
-  await choose(page, 'destination', 'North Plaza (outside)');
+  await choose(page, 'destination', 'North entrance (C100B)');
   await expect(page.locator('#find-route')).toBeDisabled();
   await expect(page.locator('#search-hint')).toHaveText(
     'Starting point and destination are the same.',
   );
-  await choose(page, 'destination', 'Room 201 (demo lab)');
+  await choose(page, 'destination', 'Classroom 301');
   await findRoute(page);
   await expect(page.locator('#route-view')).toBeVisible();
   await page.goBack();
   await expect(page.locator('#routes-view')).toBeVisible();
-  await expect(page.locator('#destination-value')).toHaveText('Room 201 (demo lab)');
+  await expect(page.locator('#destination-value')).toHaveText('Classroom 301');
 });
 
 test('summary and full-screen manual guidance match the native screen flow', async ({ page }) => {
@@ -55,15 +56,16 @@ test('summary and full-screen manual guidance match the native screen flow', asy
   await locations(page);
   await findRoute(page);
   await expect(page.locator('#routes-view')).toBeHidden();
-  await expect(page.locator('#result')).toContainText('2 stairs');
+  await expect(page.locator('#result')).toContainText('4 corridor, 2 door, 1 elevator');
   await expect(page.locator('#result')).toContainText(
-    '35 m (simulated), plus 1 without a recorded length',
+    '59 m (estimated from floor plan), plus 1 without a recorded length',
   );
+  await expect(page.locator('#result')).toContainText('Drafted from floor plans');
   await expect(page.locator('dt', { hasText: 'Steps to confirm' }).locator('..')).toContainText(
-    '7',
+    '8',
   );
-  await expect(page.locator('.route-steps li')).toHaveCount(6);
-  await expect(page.locator('.route-steps')).toContainText('Walk up the five front steps');
+  await expect(page.locator('.route-steps li')).toHaveCount(7);
+  await expect(page.locator('.route-steps')).toContainText('select Floor 3');
   await expect(page.locator('#map .floor')).toHaveCount(2);
   await page.getByRole('button', { name: 'Start guidance', exact: true }).click();
   await expect(page.locator('#tab-bar')).toBeHidden();
@@ -71,11 +73,15 @@ test('summary and full-screen manual guidance match the native screen flow', asy
   await expect(page.getByRole('heading', { name: 'Next', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Repeat', exact: true })).toHaveCount(0);
   await page.locator('#confirm-step').click();
-  await expect(page.locator('#guidance-instruction')).toContainText('Walk up the five front steps');
+  await expect(page.locator('#guidance-instruction')).toContainText('inner pair of double doors');
+  await expect(page.locator('.guidance-notice')).toHaveText(/Route drafted from floor plans/);
+  await expect(page.locator('.guidance-details')).toContainText('(estimated from floor plan)');
   await expect(page.getByRole('heading', { name: 'Previous', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Previous step', exact: true }).click();
-  for (let index = 0; index < 7; index++) await page.locator('#confirm-step').click();
-  await expect(page.locator('#guidance-instruction')).toContainText('You have arrived at Room 201');
+  for (let index = 0; index < 8; index++) await page.locator('#confirm-step').click();
+  await expect(page.locator('#guidance-instruction')).toContainText(
+    'You have arrived at Classroom 301',
+  );
   await page.getByRole('button', { name: 'Finish', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Start guidance', exact: true })).toBeVisible();
   await expect(page.locator('#tab-bar')).toBeVisible();
@@ -110,11 +116,16 @@ test('settings persist independently and no step-free controls remain', async ({
   await expect(page.getByRole('switch', { name: 'Audio alerts', exact: true })).not.toBeChecked();
 });
 
-test('skybridge warning remains visible with the native summary layout', async ({ page }) => {
-  await locations(page, 'Annex reading room (via skybridge)');
+test('the floor-plan warning appears once in the native summary layout', async ({ page }) => {
+  await locations(page, 'Davis 101 lecture hall');
   await findRoute(page);
-  await expect(page.locator('#result')).toContainText('current availability is not confirmed');
+  await expect(page.locator('.warning-list li')).toHaveCount(1);
+  await expect(page.locator('.warning-list')).toContainText(
+    'Drafted from floor plans and not yet checked on site.',
+  );
   await expect(page.locator('#result')).not.toContainText('step-free');
+  await page.getByRole('link', { name: 'Settings', exact: true }).click();
+  await expect(page.locator('#map-status')).toHaveText('Drafted from floor plans');
 });
 
 test('voice testing, repeat and pause controls work without speaking during automation', async ({
@@ -179,13 +190,13 @@ test('Nearby shows unsupported hardware first and explicitly opts into simulatio
 });
 
 test('malformed maps fail closed and can be retried', async ({ page }) => {
-  await page.route('**/data/demo_map.json', (route) =>
+  await page.route('**/data/campus_map.json', (route) =>
     route.fulfill({ status: 200, json: { schemaVersion: 1 } }),
   );
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Map could not be loaded' })).toBeVisible();
   await expect(page.locator('#app')).toBeHidden();
-  await page.unroute('**/data/demo_map.json');
+  await page.unroute('**/data/campus_map.json');
   await page.getByRole('button', { name: 'Try again' }).click();
   await expect(page.getByRole('heading', { name: 'Routes', exact: true })).toBeVisible();
 });
@@ -203,7 +214,7 @@ test('denied storage and unavailable speech do not prevent routing', async ({ pa
   await page.reload();
   await locations(page);
   await findRoute(page);
-  await expect(page.locator('#result')).toContainText('35 m (simulated)');
+  await expect(page.locator('#result')).toContainText('59 m (estimated from floor plan)');
   await page.getByRole('link', { name: 'Settings', exact: true }).click();
   await page.locator('#alert-distance').selectOption('2');
   await expect(page.locator('#settings-status')).toContainText('Storage is unavailable');
@@ -211,8 +222,13 @@ test('denied storage and unavailable speech do not prevent routing', async ({ pa
   await expect(page.getByRole('button', { name: 'Test voice', exact: true })).toBeEnabled();
 });
 
-test('the Anchor voice plays recorded clips, route intro first', async ({ page }) => {
+test('the Anchor voice plays recorded clips and falls back for unrecorded route phrases', async ({
+  page,
+}) => {
   await page.addInitScript(() => {
+    window.testSpeech = [];
+    window.speechSynthesis.speak = (utterance) => window.testSpeech.push(utterance.text);
+    window.speechSynthesis.cancel = () => {};
     window.played = [];
     HTMLMediaElement.prototype.play = function () {
       window.played.push(new URL(this.src).pathname);
@@ -233,8 +249,14 @@ test('the Anchor voice plays recorded clips, route intro first', async ({ page }
   await locations(page);
   await findRoute(page);
   await page.getByRole('button', { name: 'Start guidance', exact: true }).click();
-  // Route intro, then the first step: two clips in a row.
-  await expect.poll(() => page.evaluate(() => window.played.length)).toBe(3);
+  // Davis Hall route phrases have no clips yet, so the intro and first step are spoken
+  // together by the browser voice rather than switching voice halfway through.
+  await expect
+    .poll(() => page.evaluate(() => window.testSpeech))
+    .toEqual([
+      'Route to Classroom 301. Start at North entrance (C100B). Arrival cue: A short vestibule between two pairs of double doors.',
+    ]);
+  expect(await page.evaluate(() => window.played.length)).toBe(1);
 });
 
 // Waits for one-off animations (screen changes, cards fading in) to finish, so checks
@@ -301,8 +323,8 @@ test('light and dark screens pass automated WCAG accessibility checks', async ({
     await check();
     await page.locator('#start-picker').click();
     await check();
-    await page.getByRole('radio', { name: 'North Plaza (outside)', exact: true }).check();
-    await choose(page, 'destination', 'Room 201 (demo lab)');
+    await page.getByRole('radio', { name: 'North entrance (C100B)', exact: true }).check();
+    await choose(page, 'destination', 'Classroom 301');
     await findRoute(page);
     await check();
     await page.getByRole('button', { name: 'Start guidance', exact: true }).click();

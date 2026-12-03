@@ -65,8 +65,22 @@ struct Route: Equatable {
         mapDataStatus == .fictionalDemo || legs.contains { $0.connection.verification.status == .simulated }
     }
 
+    /// How this route's lengths were obtained, e.g. "estimated from floor plan".
+    var lengthNote: String? {
+        usesSimulatedData ? MapDataStatus.fictionalDemo.lengthNote : mapDataStatus.lengthNote
+    }
+
+    /// Shown once in place of per-step warnings when the whole map comes from floor plans,
+    /// where every connection's availability and details are unchecked.
+    static let floorPlanWarning =
+        "Drafted from floor plans and not yet checked on site. Doors may be locked or closed, and rooms may have changed."
+
     /// Things the person should know before setting off.
     var warnings: [String] {
+        if mapDataStatus == .floorPlanUnverified {
+            // One clear line instead of the same two warnings repeated for every step.
+            return [Self.floorPlanWarning]
+        }
         var result: [String] = []
         for leg in legs {
             let name = leg.connection.name

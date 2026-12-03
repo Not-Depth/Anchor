@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// A clearly visible label that the map is fictional. Shown on every route screen.
+/// A clearly visible label saying where the map's data comes from (fictional, floor plans,
+/// surveyed), with the map's disclaimer. Shown on every route screen.
 struct DemoDataBanner: View {
     let map: CampusMap
     var compact = false
@@ -8,11 +9,11 @@ struct DemoDataBanner: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Label {
-                Text(map.isFictional ? "Fictional demo data" : statusTitle)
+                Text(map.dataStatus.displayName)
                     .font(.headline)
             } icon: {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.orange)
+                Image(systemName: map.dataStatus.needsOnSiteCheck ? "exclamationmark.triangle.fill" : "checkmark.seal.fill")
+                    .foregroundStyle(map.dataStatus.needsOnSiteCheck ? .orange : .green)
             }
 
             if !compact {
@@ -26,11 +27,4 @@ struct DemoDataBanner: View {
         .accessibilityElement(children: .combine)
     }
 
-    private var statusTitle: String {
-        switch map.dataStatus {
-        case .fictionalDemo: return "Fictional demo data"
-        case .surveyedUnverified: return "Surveyed data, not yet verified"
-        case .surveyedVerified: return "Surveyed and verified data"
-        }
-    }
 }

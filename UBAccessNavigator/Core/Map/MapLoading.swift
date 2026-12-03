@@ -19,8 +19,8 @@ enum MapLoadError: Error, Equatable, CustomStringConvertible {
 }
 
 extension CampusMap {
-    /// The demo map shipped inside the app (`Resources/demo_map.json`).
-    static let demoResourceName = "demo_map"
+    /// The map shipped inside the app (`Resources/campus_map.json`).
+    static let bundledResourceName = "campus_map"
 
     /// Decodes and validates a map. Throws if the data has any validation errors,
     /// so the app never routes on a map it knows is inconsistent.
@@ -39,7 +39,7 @@ extension CampusMap {
         return map
     }
 
-    static func load(resource name: String = demoResourceName, in bundle: Bundle) throws -> CampusMap {
+    static func load(resource name: String = bundledResourceName, in bundle: Bundle) throws -> CampusMap {
         guard let url = bundle.url(forResource: name, withExtension: "json") else {
             throw MapLoadError.fileNotFound("\(name).json")
         }

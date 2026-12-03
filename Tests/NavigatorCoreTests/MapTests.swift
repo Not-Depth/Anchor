@@ -2,39 +2,88 @@ import XCTest
 @testable import NavigatorCore
 
 final class MapTests: XCTestCase {
-    func testDemoMapLoadsWithoutValidationErrors() throws {
-        let map = try TestSupport.demoMap()
-        let errors = MapValidator.validate(map).filter { $0.severity == .error }
-        XCTAssertEqual(errors, [])
-        XCTAssertEqual(map.floors.count, 2)
-        XCTAssertTrue((8...12).contains(map.landmarks.count), "Milestone asks for about 8-12 landmarks")
+    func testCampusMapLoadsWithoutValidationErrors() throws {
+        let map = try TestSupport.campusMap()
+        XCTAssertEqual(MapValidator.validate(map), [])
+        XCTAssertEqual(map.floors.map(\.level), [1, 2, 3])
+        XCTAssertGreaterThanOrEqual(map.landmarks.count, 40)
     }
 
-    func testDemoMapIsClearlyFictional() throws {
-        let map = try TestSupport.demoMap()
-        XCTAssertEqual(map.dataStatus, .fictionalDemo)
-        XCTAssertTrue(map.isFictional)
-        XCTAssertTrue(map.name.localizedCaseInsensitiveContains("fictional"))
-        XCTAssertTrue(map.disclaimer.localizedCaseInsensitiveContains("fictional"))
-        XCTAssertTrue(map.connections.allSatisfy { $0.verification.status == .simulated })
-        // The map must never present itself as real Davis Hall data.
-        XCTAssertFalse(map.name.localizedCaseInsensitiveContains("Davis"))
+    func testDavisHallIsLabeledAsUncheckedFloorPlanData() throws {
+        let map = try TestSupport.campusMap()
+        XCTAssertEqual(map.dataStatus, .floorPlanUnverified)
+        XCTAssertFalse(map.isFictional)
+        XCTAssertTrue(map.name.contains("Davis Hall"))
+        XCTAssertTrue(map.disclaimer.contains("floor plans"))
+        XCTAssertTrue(map.disclaimer.contains("not yet checked on site"))
+        XCTAssertEqual(map.dataStatus.lengthNote, "estimated from floor plan")
+        for connection in map.connections {
+            // Nothing from a 2014 drawing may claim to be checked, simulated or currently open.
+            XCTAssertEqual(connection.verification.status, .unverified, connection.id)
+            XCTAssertTrue(connection.verification.source.contains("floor plan"), connection.id)
+            XCTAssertEqual(connection.availability, .unknown, connection.id)
+        }
     }
 
-    func testDemoMapContainsRequiredFeatures() throws {
-        let map = try TestSupport.demoMap()
-        let kinds = Set(map.landmarks.map(\.kind))
-        XCTAssertTrue(kinds.contains(.entrance))
-        XCTAssertTrue(kinds.contains(.junction))
-        XCTAssertTrue(kinds.contains(.room))
-        let types = Set(map.connections.map(\.type))
-        XCTAssertTrue(types.isSuperset(of: [.stairs, .elevator, .ramp, .bridge, .corridor]))
+    func testMapCoversPublicAreasOnFloorsOneToThree() throws {
+        let map = try TestSupport.campusMap()
+        let ids = Set(map.landmarks.map(\.id))
+        XCTAssertTrue(ids.isSuperset(of: [
+            "north-entrance", "east-entrance", "room-101", "lounge-c101",
+            "room-202", "room-203", "room-204", "room-205", "lounge-201",
+            "room-301", "room-301a", "room-301b", "room-301c", "lounge-300",
+        ]))
+        for floor in map.floors {
+            let here = map.landmarks.filter { $0.floorID == floor.id }
+            XCTAssertTrue(here.contains { $0.kind == .elevatorLobby }, "\(floor.name) elevators")
+            XCTAssertTrue(here.contains { $0.name.hasPrefix("Restrooms") }, "\(floor.name) restrooms")
+            XCTAssertGreaterThanOrEqual(here.filter { $0.kind == .stairLanding }.count, 3, "\(floor.name) stairs")
+        }
+        XCTAssertEqual(map.landmarks.filter { $0.kind == .entrance }.count, 2)
     }
 
-    func testDemoMapHasNoWheelchairOnlyFields() throws {
-        let json = String(decoding: try TestSupport.demoMapData(), as: UTF8.self)
+    func testOnlyStairsAndElevatorsChangeFloor() throws {
+        let map = try TestSupport.campusMap()
+        for connection in map.connections {
+            let from = try XCTUnwrap(map.landmark(withID: connection.from))
+            let to = try XCTUnwrap(map.landmark(withID: connection.to))
+            if from.floorID != to.floorID {
+                XCTAssertTrue([.stairs, .elevator].contains(connection.type), connection.id)
+                XCTAssertNil(connection.lengthMeters, "\(connection.id): floor changes have no measured length")
+            } else {
+                XCTAssertFalse([.stairs, .elevator].contains(connection.type), connection.id)
+            }
+        }
+    }
+
+    func testEstimatedLengthsArePlausible() throws {
+        let map = try TestSupport.campusMap()
+        for connection in map.connections {
+            guard let length = connection.lengthMeters else { continue }
+            XCTAssertEqual(length, length.rounded(), connection.id)
+            XCTAssertTrue((1...70).contains(length), "\(connection.id): \(length) m")
+        }
+    }
+
+    func testRoomsCannotBePassedThroughButOpenAreasCan() throws {
+        XCTAssertFalse(LandmarkKind.room.allowsPassingThrough)
+        XCTAssertTrue(LandmarkKind.openArea.allowsPassingThrough)
+        let map = try TestSupport.campusMap()
+        XCTAssertEqual(map.landmark(withID: "room-101")?.kind, .room)
+        XCTAssertEqual(map.landmark(withID: "lounge-c101")?.kind, .openArea)
+    }
+
+    func testMapHasNoWheelchairOnlyFields() throws {
+        let json = String(decoding: try TestSupport.campusMapData(), as: UTF8.self)
         XCTAssertFalse(json.contains("stepFree"))
         XCTAssertFalse(json.localizedCaseInsensitiveContains("step-free"))
+    }
+
+    func testValidatorRejectsSimulatedDataInARealBuildingsMap() {
+        var map = TestSupport.map(landmarks: [TestSupport.landmark("a"), TestSupport.landmark("b")],
+                                  connections: [TestSupport.connection("c", "a", "b")])
+        map.dataStatus = .floorPlanUnverified
+        XCTAssertTrue(MapValidator.validate(map).contains { $0.message.contains("simulated data inside a non-fictional map") })
     }
 
     func testValidatorRejectsVerifiedClaimsInFictionalMap() {

@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#f2f2f7" />
     <meta
       name="description"
-      content="A browser companion to the Anchor iPhone demo: campus navigation for blind and low-vision students. Uses the shared fictional map; does not execute Swift code."
+      content="A browser companion to the Anchor iPhone demo: campus navigation for blind and low-vision students. Uses the same map file as the app; does not execute Swift code."
     />
     <title>Anchor · Campus navigation for blind and low-vision students</title>
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
@@ -45,7 +45,10 @@
                 </button>
               </section>
               <section class="group demo-banner">
-                <h2><span class="warning-icon" aria-hidden="true">⚠</span> Fictional demo data</h2>
+                <h2>
+                  <span id="data-status-icon" class="warning-icon" aria-hidden="true">⚠</span>
+                  <span id="data-status">Map data</span>
+                </h2>
                 <p id="disclaimer"></p>
               </section>
               <section class="form-section" aria-labelledby="places-heading">
@@ -271,7 +274,7 @@
                     </div>
                     <div>
                       <dt>Status</dt>
-                      <dd>Fictional demo data</dd>
+                      <dd id="map-status"></dd>
                     </div>
                   </dl>
                   <p id="map-disclaimer" class="map-disclaimer"></p>

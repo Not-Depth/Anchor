@@ -1,14 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { validateMap } from '../src/core/map.js';
-import { planRoute } from '../src/core/routing.js';
+import { validateMap, dataStatusName, lengthNote } from '../src/core/map.js';
+import { planRoute, FLOOR_PLAN_WARNING } from '../src/core/routing.js';
 import { guidanceSteps, moveStep, routeIntro, spokenStep } from '../src/core/guidance.js';
 import { defaults, loadSettings, saveSettings, SETTINGS_KEY } from '../src/core/settings.js';
 import { ProximityPolicy, proximityWarning, depthTenths } from '../src/core/proximity.js';
 
 const mapSource = await readFile(
-  new URL('../../UBAccessNavigator/Resources/demo_map.json', import.meta.url),
+  new URL('../../UBAccessNavigator/Resources/campus_map.json', import.meta.url),
   'utf8',
 );
 const map = JSON.parse(mapSource);
@@ -21,91 +21,112 @@ const closing = (closedIDs) => ({
   ),
 });
 
-test('shared native map is valid and contains the complete fictional graph', () => {
+const floorChanges = [
+  'elevators-1-2',
+  'elevators-2-3',
+  'elevators-1-3',
+  'west-stairwell-1-2',
+  'west-stairwell-2-3',
+  'west-stairwell-1-3',
+  'east-stairwell-1-2',
+  'east-stairwell-2-3',
+  'east-stairwell-1-3',
+  'stairway-s103-s203a',
+  'stairway-s203b-s308',
+];
+
+test('shared native map is valid and drafted from the Davis Hall floor plans', () => {
   assert.deepEqual(validateMap(map), []);
-  assert.equal(map.landmarks.length, 12);
-  assert.equal(map.connections.length, 14);
-  assert.equal(map.dataStatus, 'fictional_demo');
+  assert.equal(map.dataStatus, 'floor_plan_unverified');
+  assert.deepEqual(
+    map.floors.map((floor) => floor.level),
+    [1, 2, 3],
+  );
+  assert.ok(map.landmarks.length >= 40);
+  assert.equal(dataStatusName(map.dataStatus), 'Drafted from floor plans');
+  assert.equal(lengthNote(map.dataStatus), 'estimated from floor plan');
 });
 test('shared map carries no wheelchair-only step-free fields', () => {
   assert.equal(mapSource.includes('stepFree'), false);
   assert.equal(/step-free/i.test(mapSource), false);
 });
-test('default shortest route matches the native test scenario and cost', () => {
-  const route = planRoute(map, 'plaza', 'room-201');
+test('north entrance to Davis 101 matches the native test scenario', () => {
+  const route = planRoute(map, 'north-entrance', 'room-101');
   assert.deepEqual(ids(route), [
-    'front-steps',
-    'lobby-doors',
-    'west-to-stairwell',
-    'stairwell-a-stairs',
-    'f2-stairwell-to-central',
-    'central-to-room-201',
+    'north-entrance-doors',
+    'c102-north-hall',
+    'c102-south-hall',
+    'davis-101-back-doors',
   ]);
-  assert.equal(route.totalRoutingCost, 47);
-  assert.equal(route.usesStairs, true);
+  assert.equal(route.recordedLengthMeters, 41);
+  assert.equal(route.mapDataStatus, 'floor_plan_unverified');
+  assert.deepEqual(route.warnings, [FLOOR_PLAN_WARNING]);
 });
-test('a closed stairwell reroutes through the elevator, with honest distance totals', () => {
-  const route = planRoute(closing(['stairwell-a-stairs']), 'plaza', 'room-201');
+test('the third floor is one elevator ride, not two', () => {
+  const route = planRoute(map, 'north-entrance', 'room-301');
   assert.deepEqual(ids(route), [
-    'front-steps',
-    'lobby-doors',
-    'main-corridor',
-    'east-to-elevator',
-    'elevator-a',
-    'f2-elevator-to-central',
-    'central-to-room-201',
+    'north-entrance-doors',
+    'c102-north-hall',
+    'elevators-1-3',
+    'c309-south-hall',
+    'c309-to-c302',
+    'corridor-c302',
+    'classroom-301-door',
   ]);
-  assert.equal(route.recordedLengthMeters, 75);
   assert.equal(route.legsWithUnknownLength, 1);
 });
+test('closed elevators reroute by the stairs', () => {
+  const route = planRoute(
+    closing(['elevators-1-2', 'elevators-2-3', 'elevators-1-3']),
+    'north-entrance',
+    'room-301',
+  );
+  assert.equal(route.ok, true);
+  assert.equal(route.usesStairs, true);
+  assert.ok(route.legs.every((leg) => leg.connection.type !== 'elevator'));
+});
 test('closing every way upstairs explains the blocker without offering a route', () => {
-  const failure = planRoute(closing(['stairwell-a-stairs', 'elevator-a']), 'plaza', 'room-201');
+  const failure = planRoute(closing(floorChanges), 'north-entrance', 'room-301');
   assert.equal(failure.ok, false);
   assert.equal(failure.reason, 'unavailable');
-  assert.deepEqual(
-    failure.blockers.map((c) => c.id),
-    ['stairwell-a-stairs'],
-  );
-  assert.match(failure.explanation, /Stairwell A stairs \(unavailable\)/);
+  assert.equal(failure.blockers.length, 1);
+  assert.ok(failure.blockers.every((c) => ['stairs', 'elevator'].includes(c.type)));
+  assert.match(failure.explanation, /\(unavailable\)/);
   assert.equal(failure.legs, undefined);
-  assert.equal(map.connections.find((c) => c.id === 'elevator-a').availability, 'available');
 });
-test('skybridge route carries only the availability warning', () => {
-  const route = planRoute(map, 'plaza', 'annex-reading-room');
-  assert.equal(route.ok, true);
-  assert.deepEqual(route.warnings, ['Skybridge to Annex: current availability is not confirmed.']);
-});
-test('exit-only connection is never traversed in reverse', () => {
-  assert.deepEqual(ids(planRoute(map, 'room-105', 'plaza')), [
-    'east-to-room-105',
-    'east-exit-door',
+test('routes go around the Davis 101 lecture hall, never through it', () => {
+  assert.deepEqual(ids(planRoute(map, 'east-entrance', 'room-205')), [
+    'east-entrance-doors',
+    'walkway-beside-101',
+    'stairway-s103-s203a',
+    'stair-s203a-landing',
+    'classroom-205-door',
   ]);
-  assert.deepEqual(ids(planRoute(map, 'plaza', 'room-105')), [
-    'front-steps',
-    'lobby-doors',
-    'main-corridor',
-    'east-to-room-105',
-  ]);
+  // A room is still fine as the start or the destination.
+  assert.equal(planRoute(map, 'room-101', 'east-entrance').ok, true);
 });
 test('reverse travel uses the authored reverse instructions', () => {
-  const route = planRoute(map, 'room-201', 'room-105');
-  const stairs = route.legs.find((leg) => leg.connection.id === 'stairwell-a-stairs');
-  assert.equal(stairs.reversed, true);
-  assert.match(stairs.instruction, /Go down the stairs to Floor 1/);
+  const route = planRoute(map, 'room-301', 'north-entrance');
+  const ride = route.legs.find((leg) => leg.connection.id === 'elevators-1-3');
+  assert.equal(ride.reversed, true);
+  assert.match(ride.instruction, /select Floor 1/);
 });
 test('same location, unknown IDs and disconnected places have distinct failures', () => {
-  assert.equal(planRoute(map, 'plaza', 'plaza').reason, 'same_location');
-  assert.equal(planRoute(map, 'missing', 'plaza').reason, 'unknown_landmark');
+  assert.equal(planRoute(map, 'north-entrance', 'north-entrance').reason, 'same_location');
+  assert.equal(planRoute(map, 'missing', 'north-entrance').reason, 'unknown_landmark');
   const disconnected = structuredClone(map);
   disconnected.connections = disconnected.connections.filter(
-    (c) => ![c.from, c.to].includes('room-201'),
+    (c) => ![c.from, c.to].includes('room-301'),
   );
-  assert.equal(planRoute(disconnected, 'plaza', 'room-201').reason, 'not_connected');
+  assert.equal(planRoute(disconnected, 'north-entrance', 'room-301').reason, 'not_connected');
 });
 test('routing cost, rather than physical length, decides the route', () => {
   const changed = structuredClone(map);
-  changed.connections.find((c) => c.id === 'front-steps').routingCost = 100;
-  assert.equal(ids(planRoute(changed, 'plaza', 'main-entrance'))[0], 'west-ramp');
+  changed.connections.find((c) => c.id === 'elevators-1-3').routingCost = 1000;
+  assert.equal(
+    ids(planRoute(changed, 'north-entrance', 'room-301')).includes('elevators-1-3'),
+    false,
+  );
 });
 
 for (const [name, mutate, match] of [
@@ -153,9 +174,16 @@ for (const [name, mutate, match] of [
     /reverse instruction/,
   ],
   [
-    'false verification claim',
+    'verified claim without a verifier',
     (m) => {
       m.connections[0].verification.status = 'verified';
+    },
+    /verifier and date/,
+  ],
+  [
+    'simulated data in a real building map',
+    (m) => {
+      m.connections[0].verification.status = 'simulated';
     },
     /mixes simulated/,
   ],
@@ -197,10 +225,12 @@ test('validation handles malformed map shapes without throwing', () => {
     assert.ok(validateMap(value).length);
 });
 test('guidance confirms start, every leg, and arrival without going out of bounds', () => {
-  const route = planRoute(map, 'plaza', 'room-201');
+  const route = planRoute(map, 'north-entrance', 'room-301');
   const steps = guidanceSteps(route);
   assert.equal(steps.length, route.legs.length + 2);
-  assert.equal(steps[0].landmarkID, 'plaza');
+  assert.equal(steps[0].landmarkID, 'north-entrance');
+  assert.equal(routeIntro(map, route), 'Route to Classroom 301.');
+  assert.equal(steps.at(-1).instruction, 'You have arrived at Classroom 301.');
   assert.equal(steps[1].instruction, route.legs[0].instruction);
   assert.equal(steps[1].cue, route.legs[0].to.arrivalCue);
   assert.equal(steps.at(-1).confirm, null);
@@ -270,23 +300,30 @@ test('lost readings get a grace period, one warning and a recovery event', () =>
   assert.equal(policy.update(0.5, 5020), 'near');
 });
 
-test('every selectable route obeys constraints, including with the stairwell closed', () => {
-  // Exhaustive demo-graph coverage catches interactions beyond the named examples.
-  for (const changed of [map, closing(['stairwell-a-stairs'])])
+test('every selectable route obeys constraints and never passes through a room', () => {
+  // Exhaustive coverage catches interactions beyond the named examples.
+  const byID = new Map(map.landmarks.map((l) => [l.id, l]));
+  let routes = 0;
+  for (const changed of [map, closing(['elevators-1-2', 'elevators-2-3', 'elevators-1-3'])])
     for (const start of map.landmarks.filter((l) => l.canStartHere))
       for (const end of map.landmarks.filter((l) => l.isDestination)) {
+        if (start.id === end.id) continue;
         const route = planRoute(changed, start.id, end.id);
-        if (!route.ok) continue;
+        assert.equal(route.ok, true, `${start.id} -> ${end.id}`);
+        routes += 1;
         let previous = start.id;
-        for (const leg of route.legs) {
+        route.legs.forEach((leg, index) => {
           assert.equal(leg.from.id, previous);
           assert.notEqual(leg.connection.availability, 'unavailable');
           assert.ok(leg.instruction.length > 0);
           if (leg.reversed) assert.equal(leg.connection.direction, 'bidirectional');
+          if (index < route.legs.length - 1)
+            assert.notEqual(byID.get(leg.to.id).kind, 'room', `${start.id} -> ${end.id}`);
           previous = leg.to.id;
-        }
+        });
         assert.equal(previous, end.id);
       }
+  assert.ok(routes > 800);
 });
 
 test('nearby warnings match the iPhone wording and say Back up within 0.5 m', () => {
@@ -302,14 +339,12 @@ test('nearby warnings match the iPhone wording and say Back up within 0.5 m', ()
   }
 });
 
-test('the recorded voice has a clip for every phrase the web app speaks', async () => {
+test('the recorded voice covers the fixed messages and has no stale clips', async () => {
+  // Route phrases change with the map; any without a clip use browser speech, as on iPhone.
   const manifest = JSON.parse(
     await readFile(
       new URL('../../UBAccessNavigator/Resources/Voice/voice_manifest.json', import.meta.url),
     ),
-  );
-  const map = JSON.parse(
-    await readFile(new URL('../../UBAccessNavigator/Resources/demo_map.json', import.meta.url)),
   );
   const missing = new Set();
   const need = (phrase) => manifest.clips[phrase] || missing.add(phrase);
@@ -318,15 +353,21 @@ test('the recorded voice has a clip for every phrase the web app speaks', async 
   need('Depth readings restored.');
   for (let millimeters = 100; millimeters <= 2250; millimeters += 1)
     need(proximityWarning(millimeters / 1000));
-  const starts = map.landmarks.filter((landmark) => landmark.canStartHere);
-  const destinations = map.landmarks.filter((landmark) => landmark.isDestination);
-  for (const start of starts)
-    for (const destination of destinations) {
+  assert.deepEqual([...missing], []);
+
+  const spoken = new Set(Object.keys(manifest.clips).filter((p) => !p.startsWith('Warning,')));
+  for (const start of map.landmarks.filter((landmark) => landmark.canStartHere))
+    for (const destination of map.landmarks.filter((landmark) => landmark.isDestination)) {
       if (start.id === destination.id) continue;
       const route = planRoute(map, start.id, destination.id);
-      if (!route.ok) continue;
-      need(routeIntro(map, route));
-      for (const step of guidanceSteps(route)) need(spokenStep(step));
+      spoken.delete(routeIntro(map, route));
+      for (const step of guidanceSteps(route)) spoken.delete(spokenStep(step));
     }
-  assert.deepEqual([...missing], []);
+  // What is left must be a fixed message, not a phrase from an old map.
+  for (const phrase of spoken)
+    assert.match(
+      phrase,
+      /^(This is how|Depth readings|Check your floor|Floor change sensed)/,
+      phrase,
+    );
 });

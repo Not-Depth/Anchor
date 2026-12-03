@@ -24,7 +24,7 @@ export function createAppServer({ root = webRoot, built = false } = {}) {
       const urlPath = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);
       // Allow only browser assets, never the repository's .git directory or scripts.
       const allowed =
-        ['/', '/index.html', '/styles.css', '/favicon.svg', '/data/demo_map.json'].includes(
+        ['/', '/index.html', '/styles.css', '/favicon.svg', '/data/campus_map.json'].includes(
           urlPath,
         ) ||
         (urlPath.startsWith('/src/') && urlPath.endsWith('.js')) ||
@@ -36,7 +36,7 @@ export function createAppServer({ root = webRoot, built = false } = {}) {
       }
       const sharedVoice = !built && voiceFile.test(urlPath);
       const file =
-        !built && urlPath === '/data/demo_map.json'
+        !built && urlPath === '/data/campus_map.json'
           ? mapPath
           : sharedVoice
             ? resolve(voicePath, urlPath.slice('/voice/'.length))

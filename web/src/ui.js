@@ -12,8 +12,8 @@ export const typeName = (type) =>
     elevator: 'Elevator',
     bridge: 'Bridge',
   })[type];
-export function connectionDetails(c) {
-  return `${typeName(c.type)}: ${c.name}\n${c.lengthMeters == null ? 'Length not recorded' : `Recorded length: ${c.lengthMeters} m (simulated)`}\n${c.availability === 'unknown' ? 'Availability unknown' : c.availability === 'unavailable' ? 'Unavailable' : 'Available'}`;
+export function connectionDetails(c, note = null) {
+  return `${typeName(c.type)}: ${c.name}\n${c.lengthMeters == null ? 'Length not recorded' : `Length: ${c.lengthMeters} m${note ? ` (${note})` : ''}`}\n${c.availability === 'unknown' ? 'Availability unknown' : c.availability === 'unavailable' ? 'Unavailable' : 'Available'}`;
 }
 
 // Follow RouteSchematicView.swift: visited floors, numbered stops, dashed route,

@@ -15,7 +15,7 @@ npm start
 
 Open **http://127.0.0.1:5173**. No Xcode, Docker, account, API key, or dependency installation is required to run the web app. Real LiDAR remains a native iPhone feature.
 
-See **[web/README.md](web/README.md)** for Windows troubleshooting, team setup, feature differences, test commands, and static hosting instructions. The web app uses the same fictional demo map as the native project.
+See **[web/README.md](web/README.md)** for Windows troubleshooting, team setup, feature differences, test commands, and static hosting instructions. The web app uses the same Davis Hall map file as the native project.
 
 **This is a separately maintained browser companion, not a live SwiftUI preview.** Editing Swift screens or routing logic does not update the web app. Only the map JSON is shared. Its interface follows the native screen structure, but the browser executes JavaScript; native app testing still requires Xcode on a Mac. See [what is shared and what needs two updates](web/README.md#what-is-shared-and-what-needs-two-updates).
 
@@ -29,7 +29,7 @@ A native iPhone app (Swift, SwiftUI) with three tabs:
 - **Nearby** (experimental): a full-screen camera with a real ARKit LiDAR depth reading of the surface in the center of the view. Optional audio and haptic alerts say "Warning, object 1.2 meters away." and, within 0.5 m, add "Back up." The default alert distance is 1.5 m.
 - **Settings**: independent switches for spoken directions and nearby audio/haptic alerts, plus the alert distance. These are saved on the device.
 
-> **The map is fictional demo data** ("Demo Hall (fictional)"). It does not describe Davis Hall or any real building. Every route screen says so.
+> **The map is drafted from UB's Davis Hall floor plans (dated July 2014) and has not been checked on site.** It covers the public areas of floors 1–3: both entrances, the main hallways and corridors, elevators, stairwells, restrooms, lounges and the larger classrooms. Distances are estimates measured off the plans. Every route screen says "Drafted from floor plans", and each route carries one "Before you go" warning that doors may be locked and rooms may have changed. The floor plan PDFs are not in the repo.
 
 ---
 
@@ -37,8 +37,8 @@ A native iPhone app (Swift, SwiftUI) with three tabs:
 
 | Part | Status |
 |---|---|
-| `Core/` (map model, validation, Dijkstra, guidance, depth math, alert logic, spoken phrases, floor-change logic) | Compiled with Swift 6.0.3 on Linux. **62 unit tests pass** (`swift test`); one more checks the recorded voice clips and is skipped until they exist. |
-| `demo_map.json` | Loads and passes all validation rules (checked by the tests). |
+| `Core/` (map model, validation, Dijkstra, guidance, depth math, alert logic, spoken phrases, floor-change logic) | Compiled with Swift 6.0.3 on Linux. **74 unit tests pass** (`swift test`), including the recorded voice clip check. |
+| `campus_map.json` (Davis Hall) | Loads and passes all validation rules, and every one of its 500+ start/destination routes is found without passing through a room (checked by the tests). **Not walked on site yet**: arrival cues, left/right wording and door positions come from the 2014 plans. |
 | `UBAccessNavigator.xcodeproj` | Written by hand in Xcode 16's project format. Parsed and every internal reference checked, but **not yet opened in Xcode**. |
 | SwiftUI / ARKit / speech code | **Not compiled yet.** It needs Xcode on a Mac. The first build on your Mac is the real check. (`SpeechService`, `VoiceClipLibrary`, `FloorTracker`, `AppSettings` and `AppModel` were type-checked on Linux against stand-ins for AVFoundation, UIKit and CoreMotion, which catches typos but not framework mistakes.) |
 
@@ -126,20 +126,20 @@ UBAccessNavigator/
    │  ├─ Floors/     FloorChangeDetector: barometer readings → floor-change check
    │  └─ Speech/     SpokenPhrases (everything the app can say) + VoiceClipManifest
    ├─ Services/    AppSettings (UserDefaults), SpeechService, VoiceClipLibrary, FloorTracker (CMAltimeter), HapticsService
-   ├─ Resources/   demo_map.json, Voice/ (recorded Anchor voice clips + voice_manifest.json)
+   ├─ Resources/   campus_map.json, Voice/ (recorded Anchor voice clips + voice_manifest.json)
    ├─ Features/
    │  ├─ Routes/     RoutesView → RouteResultView → GuidanceView, schematic
    │  ├─ Nearby/     NearbyView, NearbyViewModel, ARKit session + camera view
    │  ├─ Onboarding/ FloorIntroView (first-launch screen before the Motion & Fitness prompt)
    │  └─ Settings/   SettingsView
    ├─ App/         App entry point, AppModel (shared state)
-   └─ Resources/   demo_map.json
+   └─ Resources/   campus_map.json
 ```
 
 Data flow for a route:
 
 ```
-demo_map.json ─► CampusMap.load ─► MapValidator ─► RoutePlanner (Dijkstra)
+campus_map.json ─► CampusMap.load ─► MapValidator ─► RoutePlanner (Dijkstra)
                                                          │
                        ┌─────────────────────────────────┴───────┐
                     Route                              NoRouteDiagnosis
@@ -171,23 +171,24 @@ ARView (camera) ─► ARSession ─► DepthFrameDelegate (background queue, �
 - **Dijkstra** runs on a directed graph. Each bidirectional connection becomes two edges; a `one_way` connection becomes one.
 - **Unavailable connections are always excluded.** If a stairwell is closed, the route goes another way, such as the elevator.
 - **Unknown availability** is allowed, but the route shows a "Before you go" warning.
-- **Closures are explained.** If every route needs a closed connection, the app shows "No route found" and names it, for example "Stairwell A stairs (unavailable)". It finds this by re-running Dijkstra with closed connections penalized. That relaxed route is used only to explain the failure and is never offered.
+- **Closures are explained.** If every route needs a closed connection, the app shows "No route found" and names it, for example "Elevators, Floor 1 to Floor 3 (unavailable)". It finds this by re-running Dijkstra with closed connections penalized. That relaxed route is used only to explain the failure and is never offered.
+- **Rooms are never shortcuts.** A route can start or end at a classroom or lecture hall but never passes through one (Davis 101 has doors on two sides, so this matters). Lounges and seating areas (`open_area`) can be walked through.
 - **Nothing is invented.** Instructions are the authored, landmark-based text from the map. Lengths are shown only when recorded; for example, stairs and elevators have none, so the screen says "Length not recorded." No compass directions or turns are generated.
 
 ### Demo scenarios (for the December 4 demo)
 
 | Try | Expected |
 |---|---|
-| North Plaza → Room 201 | Front steps + Stairwell A stairs. 7 steps to confirm, each naming a landmark and an arrival cue you can hear or feel. |
+| North entrance (C100B) → Classroom 301 | One elevator ride from Floor 1 straight to Floor 3 (no stop at Floor 2). 8 steps to confirm, each naming a landmark and an arrival cue. The floor check expects "up 2 floors". |
 | The same route with VoiceOver on | Each new step is read automatically when you confirm the last one. Repeat and Previous step work. |
-| Room 201 → Room 105 | Uses the authored reverse directions: "Go down the stairs to Floor 1…". |
-| North Plaza → Annex reading room | Route found, with a "Before you go" warning that the skybridge's availability isn't confirmed. |
-| Room 105 → North Plaza vs. North Plaza → Room 105 | The exit-only door is used leaving the building but never entering it (one-way). |
+| Classroom 301 → North entrance | Uses the authored reverse directions: "…select Floor 1." |
+| East entrance (C100) → Classroom 205 | Walks along the outside wall of the Davis 101 lecture hall, not through it, then up stairway S103. |
+| North entrance → Davis 101 lecture hall | Stays on Floor 1, about 41 m, with the single "Drafted from floor plans" warning. |
 | Nearby tab, pointed at a wall about 1 m away | The camera fills the screen with a reading of about 1 m and an orange Warning banner; with alerts on, "Warning, object 1.0 meters away." and a vibration. Closer than 0.5 m: a red banner, "Back up." and a stronger vibration. |
 
 ---
 
-## 6. Map file format (`Resources/demo_map.json`)
+## 6. Map file format (`Resources/campus_map.json`)
 
 Each **connection** records:
 
@@ -202,10 +203,12 @@ Each **connection** records:
 | `instructions` | `forward` text, plus `reverse` text (required for bidirectional connections) |
 
 The validator enforces the honesty rules:
-- A `fictional_demo` map may only contain `simulated` connections.
+- A `fictional_demo` map may only contain `simulated` connections, and other maps may not contain any.
 - A `verified` connection needs `checkedOn` and `checkedBy`.
 
-When real survey data arrives, add a new map file with `dataStatus: "surveyed_unverified"` instead of editing the demo map.
+Map `dataStatus` values: `fictional_demo`, `floor_plan_unverified` (the current Davis Hall map: lengths are shown as "estimated from floor plan"), `surveyed_unverified` and `surveyed_verified`. Landmark `kind` values include `room` (never passed through) and `open_area` (a lounge or seating area that routes may cross).
+
+**After walking a route in Davis Hall**, correct its cues and instructions, then set each checked connection's `verification` to `verified` with `checkedOn` and `checkedBy`. When the whole building has been walked, change the map's `dataStatus` to `surveyed_unverified` or `surveyed_verified`.
 
 ---
 
@@ -237,18 +240,18 @@ On steps that change floor (stairs, elevator), Anchor checks the change with the
 When VoiceOver is off, directions and alerts are spoken by **Matilda**, a friendly, clear ElevenLabs voice. The clips are recorded **ahead of time** and bundled in `Resources/Voice/`:
 
 - The app **never contacts ElevenLabs**. There is no API key in the app or the repo, no network use, no per-use cost, and speech starts instantly, even with no signal indoors.
-- `Core/Speech/SpokenPhrases.swift` builds every sentence the app can say from the same code that says it. Today that's 60 phrases, about 5,000 characters.
-- A test fails if any phrase has no clip, so a map edit can't quietly switch part of the app to a different voice. If a clip is missing on the phone, that message uses the iPhone voice, and Settings says how many phrases are missing.
+- `Core/Speech/SpokenPhrases.swift` builds every sentence the app can say from the same code that says it. With the Davis Hall map that's 215 phrases, about 24,000 characters: 30 fixed messages (voice test, nearby alerts, floor and depth problems) and the rest said along routes.
+- **Only the fixed messages are recorded so far.** Recording the Davis Hall route phrases needs about 23,000 more characters, more than the free ElevenLabs allowance. Until then, route directions use the iPhone voice, and Settings says how many phrases have no clip. A test fails if a fixed message has no clip, or if a clip is left over from an old map.
 - **Settings → Voice** switches to the iPhone voice, which follows the person's Spoken Content voice and speaking rate. Recorded clips always play at their recorded speed.
 - With **VoiceOver on**, VoiceOver reads everything in its own voice, as before. Most blind iPhone users have VoiceOver on, so for them the Anchor voice is only heard if they turn VoiceOver off.
 
-**After changing `demo_map.json`**, re-record from the repository root. Only new or changed phrases are recorded:
+**After changing `campus_map.json`**, re-record from the repository root. Only new or changed phrases are recorded, and clips the app no longer uses are removed:
 
 ```bash
 ELEVENLABS_API_KEY=sk_your_key swift run anchor-voice-clips
 ```
 
-Then commit the `Resources/Voice` folder. The key is read from the environment only: never put it in a file in this repo. Other options: `--list` prints every phrase, `--dry-run` shows what would be recorded and how many characters it costs, and `--voice-id` / `--voice-name` switch voices. The free ElevenLabs plan covers this many characters, but it is non-commercial only and requires crediting "elevenlabs.io" (shown in Settings → About). A paid plan includes a commercial license.
+Then commit the `Resources/Voice` folder. The key is read from the environment only: never put it in a file in this repo. Other options: `--list` prints every phrase, `--dry-run` shows what would be recorded and how many characters it costs, `--fixed-only` records just the fixed messages, `--prune` only removes unused clips (no key needed), and `--voice-id` / `--voice-name` switch voices. The free ElevenLabs plan is non-commercial only and requires crediting "elevenlabs.io" (shown in Settings → About). A paid plan includes a commercial license.
 
 ---
 

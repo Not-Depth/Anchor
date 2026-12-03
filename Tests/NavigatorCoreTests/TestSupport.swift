@@ -4,8 +4,8 @@ import Foundation
 enum TestSupport {
     /// Loads the real demo map file from the repository, so the tests check the exact
     /// data the app ships with.
-    static func demoMapData() throws -> Data {
-        try Data(contentsOf: repositoryFile("UBAccessNavigator/Resources/demo_map.json"))
+    static func campusMapData() throws -> Data {
+        try Data(contentsOf: repositoryFile("UBAccessNavigator/Resources/campus_map.json"))
     }
 
     /// A file in this repository, by its path from the repository root.
@@ -17,14 +17,14 @@ enum TestSupport {
             .appendingPathComponent(path)
     }
 
-    static func demoMap() throws -> CampusMap {
-        try CampusMap.load(from: demoMapData())
+    static func campusMap() throws -> CampusMap {
+        try CampusMap.load(from: campusMapData())
     }
 
     // MARK: Tiny hand-built maps for edge cases
 
-    static func landmark(_ id: String, floor: String = "f1") -> Landmark {
-        Landmark(id: id, name: id.uppercased(), floorID: floor, kind: .junction,
+    static func landmark(_ id: String, floor: String = "f1", kind: LandmarkKind = .junction) -> Landmark {
+        Landmark(id: id, name: id.uppercased(), floorID: floor, kind: kind,
                  arrivalCue: "Cue for \(id)", canStartHere: true, isDestination: true, schematic: nil)
     }
 

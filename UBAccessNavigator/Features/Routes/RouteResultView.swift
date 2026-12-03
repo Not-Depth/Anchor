@@ -92,7 +92,7 @@ struct RouteResultView: View {
 
     private func lengthSummary(_ route: Route) -> String {
         var text = DistanceText.meters(route.recordedLengthMeters)
-        if route.usesSimulatedData { text += " (simulated)" }
+        if let note = route.lengthNote { text += " (\(note))" }
         if route.legsWithUnknownLength > 0 {
             text += ", plus \(route.legsWithUnknownLength) without a recorded length"
         }

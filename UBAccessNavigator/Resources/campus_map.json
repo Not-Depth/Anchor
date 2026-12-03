@@ -1,0 +1,1722 @@
+{
+  "schemaVersion": 1,
+  "id": "davis-hall-floor-plans-2014",
+  "name": "Davis Hall (from floor plans)",
+  "dataStatus": "floor_plan_unverified",
+  "disclaimer": "Drafted from UB's Davis Hall floor plans, dated July 2014, and not yet checked on site. Rooms, doors, closures and distances may have changed. Distances are estimates from the plans. Keep using your usual mobility aids and confirm each landmark yourself.",
+  "floors": [
+    {
+      "id": "f1",
+      "name": "Floor 1",
+      "level": 1
+    },
+    {
+      "id": "f2",
+      "name": "Floor 2",
+      "level": 2
+    },
+    {
+      "id": "f3",
+      "name": "Floor 3",
+      "level": 3
+    }
+  ],
+  "landmarks": [
+    {
+      "id": "north-entrance",
+      "name": "North entrance (C100B)",
+      "floorID": "f1",
+      "kind": "entrance",
+      "arrivalCue": "A short vestibule between two pairs of double doors.",
+      "canStartHere": true,
+      "isDestination": true,
+      "schematic": {
+        "x": 0.294,
+        "y": 0.135
+      }
+    },
+    {
+      "id": "c102-north",
+      "name": "Main hallway C102, north end",
+      "floorID": "f1",
+      "kind": "junction",
+      "arrivalCue": "The wide main hallway, just inside the north entrance's inner doors. A side passage and a long corridor branch off here.",
+      "canStartHere": false,
+      "isDestination": false,
+      "schematic": {
+        "x": 0.27,
+        "y": 0.211
+      }
+    },
+    {
+      "id": "restrooms-1",
+      "name": "Restrooms 103 and 104",
+      "floorID": "f1",
+      "kind": "room",
+      "arrivalCue": "Two restroom doors, 103 and 104, a few steps apart along the passage wall.",
+      "canStartHere": true,
+      "isDestination": true,
+      "schematic": {
+        "x": 0.155,
+        "y": 0.218
+      }
+    },
+    {
+      "id": "room-113a",
+      "name": "Conference room 113A",
+      "floorID": "f1",
+      "kind": "room",
+      "arrivalCue": "Double doors into a large conference room, near the start of corridor C115.",
+      "canStartHere": true,
+      "isDestination": true,
+      "schematic": {
+        "x": 0.373,
+        "y": 0.201
+      }
+    },
+    {
+      "id": "elevators-1",
+      "name": "Elevators E101 and E102, Floor 1",
+      "floorID": "f1",
+      "kind": "elevator_lobby",
+      "arrivalCue": "Two elevator doors side by side along the main hallway wall.",
+      "canStartHere": true,
+      "isDestination": false,
+      "schematic": {
+        "x": 0.24,
+        "y": 0.32
+      }
+    },
+    {
+      "id": "c102-south",
+      "name": "Main hallway C102, south end",
+      "floorID": "f1",
+      "kind": "junction",
+      "arrivalCue": "The hallway opens up near the lecture hall's double doors, with the bottom of a stairway close by.",
+      "canStartHere": false,
+      "isDestination": false,
+      "schematic": {
+        "x": 0.27,
+        "y": 0.488
+      }
+    },
+    {
+      "id": "room-101",
+      "name": "Davis 101 lecture hall",
+      "floorID": "f1",
+      "kind": "room",
+      "arrivalCue": "Lecture hall doors. Inside, the seating rises in tiers away from the front of the room.",
+      "canStartHere": true,
+      "isDestination": true,
+      "schematic": {
+        "x": 0.228,
+        "y": 0.432
+      }
+    },
+    {
+      "id": "open-stair-1",
+      "name": "Stairway S103, Floor 1",
+      "floorID": "f1",
+      "kind": "stair_landing",
+      "arrivalCue": "The bottom of a stairway beside the lecture hall's outside wall.",
+      "canStartHere": false,
+      "isDestination": false,
+      "schematic": {
+        "x": 0.297,
+        "y": 0.515
+      }
+    },
+    {
+      "id": "lounge-c101",
+      "name": "Lounge (C101)",
+      "floorID": "f1",
+      "kind": "open_area",
+      "arrivalCue": "An open lounge with groups of soft chairs along the outside wall.",
+      "canStartHere": true,
+      "isDestination": true,
+      "schematic": {
+        "x": 0.288,
+        "y": 0.785
+      }
+    },
+    {
+      "id": "east-entrance",
+      "name": "East entrance (C100)",
+      "floorID": "f1",
+      "kind": "entrance",
+      "arrivalCue": "A small vestibule between the lounge and the outside doors.",
+      "canStartHere": true,
+      "isDestination": true,
+      "schematic": {
+        "x": 0.348,
+        "y": 0.696
+      }
+    },
+    {
+      "id": "south-commons",
+      "name": "South seating area (C100D)",
+      "floorID": "f1",
+      "kind": "open_area",
+      "arrivalCue": "Tables and chairs along the long south wall.",
+      "canStartHere": true,
+      "isDestination": true,
+      "schematic": {
+        "x": 0.207,
+        "y": 0.884
+      }
+    },
+    {
+      "id": "west-stair-1",
+      "name": "West stairwell S100, Floor 1",
+      "floorID": "f1",
+      "kind": "stair_landing",
+      "arrivalCue": "A stairwell door inside small vestibule C100A.",
+      "canStartHere": false,
+      "isDestination": false,
+      "schematic": {
+        "x": 0.086,
+        "y": 0.772
+      }
+    },
+    {
+      "id": "east-junction-1",
+      "name": "Corridor C115, east end",
+      "floorID": "f1",
+      "kind": "junction",
+      "arrivalCue": "Corridor C115 ends at a short cross corridor, next to stairwell S116.",
+      "canStartHere": false,
+      "isDestination": false,
+      "schematic": {
+        "x": 0.937,
+        "y": 0.228
+      }
+    },
+    {
+      "id": "east-stair-1",
+      "name": "East stairwell S116, Floor 1",
+      "floorID": "f1",
+      "kind": "stair_landing",
+      "arrivalCue": "A stairwell door at the end of corridor C115.",
+      "canStartHere": false,
+      "isDestination": false,
+      "schematic": {
+        "x": 0.959,
+        "y": 0.261
+      }
+    },
+    {
+      "id": "lounge-116a",
+      "name": "East seating area (116A)",
+      "floorID": "f1",
+      "kind": "open_area",
+      "arrivalCue": "A small seating area with chairs and a round table, where corridors C116 and C117 meet.",
+      "canStartHere": true,
+      "isDestination": true,
+      "schematic": {
+        "x": 0.97,
+        "y": 0.442
+      }
+    },
+    {
+      "id": "c203-north",
+      "name": "Hallway C203, north end",
+      "floorID": "f2",
+      "kind": "junction",
+      "arrivalCue": "The hallway meets long corridor C231. A side passage leads to the restrooms.",
+      "canStartHere": false,
+      "isDestination": false,
+      "schematic": {
+        "x": 0.269,
+        "y": 0.227
+      }
+    },
+    {
+      "id": "restrooms-2",
+      "name": "Restrooms 206 and 207",
+      "floorID": "f2",
+      "kind": "room",
+      "arrivalCue": "Two restroom doors, 206 and 207, a few steps apart along the passage wall.",
+      "canStartHere": true,
+      "isDestination": true,
+      "schematic": {
+        "x": 0.139,
+        "y": 0.227
+      }
+    },
+    {
+      "id": "elevators-2",
+      "name": "Elevators E201 and E202, Floor 2",
+      "floorID": "f2",
+      "kind": "elevator_lobby",
+      "arrivalCue": "Two elevator doors side by side along the hallway wall.",
+      "canStartHere": true,
+      "isDestination": false,
+      "schematic": {
+        "x": 0.231,
+        "y": 0.326
+      }
+    },
+    {
+      "id": "open-stair-2b",
+      "name": "Stairway S203B, Floor 2",
+      "floorID": "f2",
+      "kind": "stair_landing",
+      "arrivalCue": "The bottom of a stairway against the hallway wall.",
+      "canStartHere": false,
+      "isDestination": false,
+      "schematic": {
+        "x": 0.29,
+        "y": 0.474
+      }
+    },
+    {
+      "id": "c202-north",
+      "name": "Corridor C202, start",
+      "floorID": "f2",
+      "kind": "junction",
+      "arrivalCue": "The wide hallway narrows into classroom corridor C202.",
+      "canStartHere": false,
+      "isDestination": false,
+      "schematic": {
+        "x": 0.238,
+        "y": 0.518
+      }
+    },
+    {
+      "id": "open-stair-2a",
+      "name": "Stairway S203A, Floor 2",
+      "floorID": "f2",
+      "kind": "stair_landing",
+      "arrivalCue": "The top of the stairway up from the first-floor lounge, at the start of corridor C202.",
+      "canStartHere": false,
+      "isDestination": false,
+      "schematic": {
+        "x": 0.262,
+        "y": 0.535
+      }
+    },
+    {
+      "id": "room-205",
+      "name": "Classroom 205",
+      "floorID": "f2",
+      "kind": "room",
+      "arrivalCue": "Classroom door at the start of corridor C202. Inside, the seating rises in tiers.",
+      "canStartHere": true,
+      "isDestination": true,
+      "schematic": {
+        "x": 0.215,
+        "y": 0.525
+      }
+    },
+    {
+      "id": "room-204",
+      "name": "Classroom 204",
+      "floorID": "f2",
+      "kind": "room",
+      "arrivalCue": "Classroom door, the second classroom along corridor C202.",
+      "canStartHere": true,
+      "isDestination": true,
+      "schematic": {
+        "x": 0.219,
+        "y": 0.54
+      }
+    },
+    {
+      "id": "c202-mid",
+      "name": "Corridor C202, middle",
+      "floorID": "f2",
+      "kind": "junction",
+      "arrivalCue": "Partway along classroom corridor C202, between classrooms 203 and 202.",
+      "canStartHere": false,
+      "isDestination": false,
+      "schematic": {
+        "x": 0.238,
+        "y": 0.692
+      }
+    },
+    {
+      "id": "room-203",
+      "name": "Classroom 203",
+      "floorID": "f2",
+      "kind": "room",
+      "arrivalCue": "Classroom door, the third classroom along corridor C202.",
+      "canStartHere": true,
+      "isDestination": true,
+      "schematic": {
+        "x": 0.218,
+        "y": 0.641
+      }
+    },
+    {
+      "id": "room-202",
+      "name": "Classroom 202",
+      "floorID": "f2",
+      "kind": "room",
+      "arrivalCue": "Classroom door, the last classroom before the lounge.",
+      "canStartHere": true,
+      "isDestination": true,
+      "schematic": {
+        "x": 0.219,
+        "y": 0.742
+      }
+    },
+    {
+      "id": "lounge-201",
+      "name": "Lounge 201",
+      "floorID": "f2",
+      "kind": "open_area",
+      "arrivalCue": "A wide open room along the long south wall, through double doors at the end of corridor C202.",
+      "canStartHere": true,
+      "isDestination": true,
+      "schematic": {
+        "x": 0.182,
+        "y": 0.901
+      }
+    },
+    {
+      "id": "west-stair-2",
+      "name": "West stairwell S229, Floor 2",
+      "floorID": "f2",
+      "kind": "stair_landing",
+      "arrivalCue": "A stairwell door just off the corner of lounge 201.",
+      "canStartHere": false,
+      "isDestination": false,
+      "schematic": {
+        "x": 0.102,
+        "y": 0.815
+      }
+    },
+    {
+      "id": "east-junction-2",
+      "name": "Corridor C231, east end",
+      "floorID": "f2",
+      "kind": "junction",
+      "arrivalCue": "Corridor C231 ends at a short cross corridor, next to stairwell S236.",
+      "canStartHere": false,
+      "isDestination": false,
+      "schematic": {
+        "x": 0.904,
+        "y": 0.241
+      }
+    },
+    {
+      "id": "east-stair-2",
+      "name": "East stairwell S236, Floor 2",
+      "floorID": "f2",
+      "kind": "stair_landing",
+      "arrivalCue": "A stairwell door at the end of corridor C231.",
+      "canStartHere": false,
+      "isDestination": false,
+      "schematic": {
+        "x": 0.923,
+        "y": 0.255
+      }
+    },
+    {
+      "id": "lounge-236a",
+      "name": "East seating area (236A)",
+      "floorID": "f2",
+      "kind": "open_area",
+      "arrivalCue": "A seating area with chairs and round tables at the end of corridor C236.",
+      "canStartHere": true,
+      "isDestination": true,
+      "schematic": {
+        "x": 0.941,
+        "y": 0.432
+      }
+    },
+    {
+      "id": "c309-north",
+      "name": "Hallway C309, north end",
+      "floorID": "f3",
+      "kind": "junction",
+      "arrivalCue": "The hallway meets long corridor C340. A side passage leads to the restrooms.",
+      "canStartHere": false,
+      "isDestination": false,
+      "schematic": {
+        "x": 0.269,
+        "y": 0.231
+      }
+    },
+    {
+      "id": "restrooms-3",
+      "name": "Restrooms 307 and 308",
+      "floorID": "f3",
+      "kind": "room",
+      "arrivalCue": "Two restroom doors, 307 and 308, a few steps apart along the passage wall.",
+      "canStartHere": true,
+      "isDestination": true,
+      "schematic": {
+        "x": 0.142,
+        "y": 0.241
+      }
+    },
+    {
+      "id": "elevators-3",
+      "name": "Elevators E301 and E302, Floor 3",
+      "floorID": "f3",
+      "kind": "elevator_lobby",
+      "arrivalCue": "Two elevator doors side by side along the hallway wall.",
+      "canStartHere": true,
+      "isDestination": false,
+      "schematic": {
+        "x": 0.231,
+        "y": 0.333
+      }
+    },
+    {
+      "id": "open-stair-3",
+      "name": "Stairway S308, Floor 3",
+      "floorID": "f3",
+      "kind": "stair_landing",
+      "arrivalCue": "The top of the stairway up from the second floor, opening off the hallway.",
+      "canStartHere": false,
+      "isDestination": false,
+      "schematic": {
+        "x": 0.278,
+        "y": 0.426
+      }
+    },
+    {
+      "id": "c302-north",
+      "name": "Corridor C302, start",
+      "floorID": "f3",
+      "kind": "junction",
+      "arrivalCue": "The hallway narrows into classroom corridor C302.",
+      "canStartHere": false,
+      "isDestination": false,
+      "schematic": {
+        "x": 0.241,
+        "y": 0.46
+      }
+    },
+    {
+      "id": "room-301c",
+      "name": "Classroom 301C",
+      "floorID": "f3",
+      "kind": "room",
+      "arrivalCue": "Classroom door across the hallway from stairway S308.",
+      "canStartHere": true,
+      "isDestination": true,
+      "schematic": {
+        "x": 0.216,
+        "y": 0.434
+      }
+    },
+    {
+      "id": "room-301b",
+      "name": "Classroom 301B",
+      "floorID": "f3",
+      "kind": "room",
+      "arrivalCue": "Classroom door, the second classroom along corridor C302.",
+      "canStartHere": true,
+      "isDestination": true,
+      "schematic": {
+        "x": 0.218,
+        "y": 0.542
+      }
+    },
+    {
+      "id": "c302-south",
+      "name": "Corridor C302, south end",
+      "floorID": "f3",
+      "kind": "junction",
+      "arrivalCue": "Near the end of classroom corridor C302, beside the door to classroom 301.",
+      "canStartHere": false,
+      "isDestination": false,
+      "schematic": {
+        "x": 0.241,
+        "y": 0.747
+      }
+    },
+    {
+      "id": "room-301a",
+      "name": "Classroom 301A",
+      "floorID": "f3",
+      "kind": "room",
+      "arrivalCue": "Classroom door, the third classroom along corridor C302.",
+      "canStartHere": true,
+      "isDestination": true,
+      "schematic": {
+        "x": 0.218,
+        "y": 0.648
+      }
+    },
+    {
+      "id": "room-301",
+      "name": "Classroom 301",
+      "floorID": "f3",
+      "kind": "room",
+      "arrivalCue": "Classroom door near the end of corridor C302.",
+      "canStartHere": true,
+      "isDestination": true,
+      "schematic": {
+        "x": 0.219,
+        "y": 0.747
+      }
+    },
+    {
+      "id": "lounge-300",
+      "name": "Lounge 300",
+      "floorID": "f3",
+      "kind": "open_area",
+      "arrivalCue": "An open seating area beside the corridor, with chairs along the wall and a long table.",
+      "canStartHere": true,
+      "isDestination": true,
+      "schematic": {
+        "x": 0.278,
+        "y": 0.798
+      }
+    },
+    {
+      "id": "study-c301",
+      "name": "Study tables (C301)",
+      "floorID": "f3",
+      "kind": "open_area",
+      "arrivalCue": "A row of study tables along the wall at the south end of the classrooms.",
+      "canStartHere": true,
+      "isDestination": true,
+      "schematic": {
+        "x": 0.139,
+        "y": 0.867
+      }
+    },
+    {
+      "id": "west-stair-3",
+      "name": "West stairwell S337, Floor 3",
+      "floorID": "f3",
+      "kind": "stair_landing",
+      "arrivalCue": "A stairwell door in the small hallway at the end of the study tables.",
+      "canStartHere": false,
+      "isDestination": false,
+      "schematic": {
+        "x": 0.1,
+        "y": 0.832
+      }
+    },
+    {
+      "id": "east-junction-3",
+      "name": "Corridor C340, east end",
+      "floorID": "f3",
+      "kind": "junction",
+      "arrivalCue": "Corridor C340 ends at a short cross corridor, next to stairwell S341.",
+      "canStartHere": false,
+      "isDestination": false,
+      "schematic": {
+        "x": 0.904,
+        "y": 0.238
+      }
+    },
+    {
+      "id": "east-stair-3",
+      "name": "East stairwell S341, Floor 3",
+      "floorID": "f3",
+      "kind": "stair_landing",
+      "arrivalCue": "A stairwell door at the end of corridor C340.",
+      "canStartHere": false,
+      "isDestination": false,
+      "schematic": {
+        "x": 0.921,
+        "y": 0.258
+      }
+    },
+    {
+      "id": "lounge-342",
+      "name": "East seating area (342)",
+      "floorID": "f3",
+      "kind": "open_area",
+      "arrivalCue": "A seating area with chairs and a round table at the end of corridor C341.",
+      "canStartHere": true,
+      "isDestination": true,
+      "schematic": {
+        "x": 0.917,
+        "y": 0.432
+      }
+    }
+  ],
+  "connections": [
+    {
+      "id": "north-entrance-doors",
+      "name": "North entrance inner doors",
+      "from": "north-entrance",
+      "to": "c102-north",
+      "type": "door",
+      "direction": "bidirectional",
+      "lengthMeters": 8,
+      "availability": "unknown",
+      "verification": {
+        "status": "unverified",
+        "source": "UB floor plan, Davis Hall First Floor (dated 2014-07-03)",
+        "notes": "Drafted from the floor plan; not checked on site."
+      },
+      "instructions": {
+        "forward": "Go through the inner pair of double doors into the main hallway, C102.",
+        "reverse": "From the main hallway, go through the double doors into the north entrance vestibule."
+      }
+    },
+    {
+      "id": "restroom-passage-1",
+      "name": "Restroom passage, Floor 1",
+      "from": "c102-north",
+      "to": "restrooms-1",
+      "type": "corridor",
+      "direction": "bidirectional",
+      "lengthMeters": 10,
+      "availability": "unknown",
+      "verification": {
+        "status": "unverified",
+        "source": "UB floor plan, Davis Hall First Floor (dated 2014-07-03)",
+        "notes": "Drafted from the floor plan; not checked on site."
+      },
+      "instructions": {
+        "forward": "Take the side passage toward the restrooms. The restroom doors are along its left-hand wall.",
+        "reverse": "Walk back along the passage, away from the restroom doors, until it opens into the hallway."
+      }
+    },
+    {
+      "id": "conference-113a-doors",
+      "name": "Conference room 113A doors",
+      "from": "c102-north",
+      "to": "room-113a",
+      "type": "door",
+      "direction": "bidirectional",
+      "lengthMeters": 9,
+      "availability": "unknown",
+      "verification": {
+        "status": "unverified",
+        "source": "UB floor plan, Davis Hall First Floor (dated 2014-07-03)",
+        "notes": "Drafted from the floor plan; not checked on site."
+      },
+      "instructions": {
+        "forward": "Head into corridor C115, which leads away from the main hallway. The double doors of conference room 113A are on the left, near the start of the corridor.",
+        "reverse": "Leave conference room 113A into corridor C115 and walk the short way back to the main hallway."
+      }
+    },
+    {
+      "id": "c102-north-hall",
+      "name": "Main hallway C102, north part",
+      "from": "c102-north",
+      "to": "elevators-1",
+      "type": "corridor",
+      "direction": "bidirectional",
+      "lengthMeters": 10,
+      "availability": "unknown",
+      "verification": {
+        "status": "unverified",
+        "source": "UB floor plan, Davis Hall First Floor (dated 2014-07-03)",
+        "notes": "Drafted from the floor plan; not checked on site."
+      },
+      "instructions": {
+        "forward": "Walk along the main hallway, away from the north entrance. The two elevator doors are on the right-hand wall.",
+        "reverse": "Walk along the main hallway toward the north entrance, until the side passage and corridor C115 branch off near the entrance's inner doors."
+      }
+    },
+    {
+      "id": "c102-south-hall",
+      "name": "Main hallway C102, south part",
+      "from": "elevators-1",
+      "to": "c102-south",
+      "type": "corridor",
+      "direction": "bidirectional",
+      "lengthMeters": 15,
+      "availability": "unknown",
+      "verification": {
+        "status": "unverified",
+        "source": "UB floor plan, Davis Hall First Floor (dated 2014-07-03)",
+        "notes": "Drafted from the floor plan; not checked on site."
+      },
+      "instructions": {
+        "forward": "Continue along the main hallway, away from the elevators, to its south end near the lecture hall.",
+        "reverse": "Walk along the main hallway toward the north entrance. The two elevator doors are on the left-hand wall."
+      }
+    },
+    {
+      "id": "davis-101-back-doors",
+      "name": "Davis 101 back doors",
+      "from": "c102-south",
+      "to": "room-101",
+      "type": "door",
+      "direction": "bidirectional",
+      "lengthMeters": 8,
+      "availability": "unknown",
+      "verification": {
+        "status": "unverified",
+        "source": "UB floor plan, Davis Hall First Floor (dated 2014-07-03)",
+        "notes": "Drafted from the floor plan; not checked on site."
+      },
+      "instructions": {
+        "forward": "Go through the double doors into the back of lecture hall 101, at the south end of the main hallway.",
+        "reverse": "Leave the lecture hall through its back double doors into the south end of the main hallway."
+      }
+    },
+    {
+      "id": "stair-s103-approach",
+      "name": "Approach to stairway S103",
+      "from": "c102-south",
+      "to": "open-stair-1",
+      "type": "corridor",
+      "direction": "bidirectional",
+      "lengthMeters": 4,
+      "availability": "unknown",
+      "verification": {
+        "status": "unverified",
+        "source": "UB floor plan, Davis Hall First Floor (dated 2014-07-03)",
+        "notes": "Drafted from the floor plan; not checked on site."
+      },
+      "instructions": {
+        "forward": "Walk a few steps past the lecture hall doors to the bottom of stairway S103.",
+        "reverse": "From the bottom of the stairway, walk a few steps to the south end of the main hallway, by the lecture hall's double doors."
+      }
+    },
+    {
+      "id": "walkway-beside-101",
+      "name": "Walkway beside Davis 101",
+      "from": "open-stair-1",
+      "to": "lounge-c101",
+      "type": "corridor",
+      "direction": "bidirectional",
+      "lengthMeters": 23,
+      "availability": "unknown",
+      "verification": {
+        "status": "unverified",
+        "source": "UB floor plan, Davis Hall First Floor (dated 2014-07-03)",
+        "notes": "Drafted from the floor plan; not checked on site."
+      },
+      "instructions": {
+        "forward": "Keep walking along the outside wall of the lecture hall, past the stairway, until the space opens into the lounge with soft chairs.",
+        "reverse": "From the lounge, walk along the outside wall of the lecture hall to the bottom of stairway S103."
+      }
+    },
+    {
+      "id": "east-entrance-doors",
+      "name": "East entrance inner doors",
+      "from": "lounge-c101",
+      "to": "east-entrance",
+      "type": "door",
+      "direction": "bidirectional",
+      "lengthMeters": 14,
+      "availability": "unknown",
+      "verification": {
+        "status": "unverified",
+        "source": "UB floor plan, Davis Hall First Floor (dated 2014-07-03)",
+        "notes": "Drafted from the floor plan; not checked on site."
+      },
+      "instructions": {
+        "forward": "Walk along the lounge's outer wall, away from the tables by the south wall, to the inner doors of the east entrance vestibule.",
+        "reverse": "From the east entrance vestibule, go through the inner doors and walk along the outer wall to the lounge's soft chairs."
+      }
+    },
+    {
+      "id": "davis-101-south-door",
+      "name": "Davis 101 south door",
+      "from": "lounge-c101",
+      "to": "room-101",
+      "type": "door",
+      "direction": "bidirectional",
+      "lengthMeters": 13,
+      "availability": "unknown",
+      "verification": {
+        "status": "unverified",
+        "source": "UB floor plan, Davis Hall First Floor (dated 2014-07-03)",
+        "notes": "Drafted from the floor plan; not checked on site."
+      },
+      "instructions": {
+        "forward": "Walk toward the tables along the south wall. The lecture hall's south door is in its corner wall, near the tables. Go into lecture hall 101.",
+        "reverse": "Leave lecture hall 101 by its south door into the seating area, then walk toward the soft chairs of the lounge."
+      }
+    },
+    {
+      "id": "south-seating-walk",
+      "name": "Open seating area, Floor 1",
+      "from": "lounge-c101",
+      "to": "south-commons",
+      "type": "corridor",
+      "direction": "bidirectional",
+      "lengthMeters": 14,
+      "availability": "unknown",
+      "verification": {
+        "status": "unverified",
+        "source": "UB floor plan, Davis Hall First Floor (dated 2014-07-03)",
+        "notes": "Drafted from the floor plan; not checked on site."
+      },
+      "instructions": {
+        "forward": "Walk toward the long south wall, where tables and chairs line the wall.",
+        "reverse": "From the tables along the south wall, walk toward the soft chairs of the lounge."
+      }
+    },
+    {
+      "id": "stairwell-s100-door",
+      "name": "Stairwell S100 door",
+      "from": "south-commons",
+      "to": "west-stair-1",
+      "type": "door",
+      "direction": "bidirectional",
+      "lengthMeters": 18,
+      "availability": "unknown",
+      "verification": {
+        "status": "unverified",
+        "source": "UB floor plan, Davis Hall First Floor (dated 2014-07-03)",
+        "notes": "Drafted from the floor plan; not checked on site."
+      },
+      "instructions": {
+        "forward": "Walk along the tables to the far corner of the seating area and go through the door into small vestibule C100A. The stairwell S100 door is in the vestibule.",
+        "reverse": "Leave stairwell S100 into vestibule C100A, then go through the door into the seating area by the south wall."
+      }
+    },
+    {
+      "id": "corridor-c115",
+      "name": "Corridor C115",
+      "from": "c102-north",
+      "to": "east-junction-1",
+      "type": "corridor",
+      "direction": "bidirectional",
+      "lengthMeters": 55,
+      "availability": "unknown",
+      "verification": {
+        "status": "unverified",
+        "source": "UB floor plan, Davis Hall First Floor (dated 2014-07-03)",
+        "notes": "Drafted from the floor plan; not checked on site."
+      },
+      "instructions": {
+        "forward": "Follow corridor C115 away from the main hallway, all the way to its end, where it meets a short cross corridor near stairwell S116.",
+        "reverse": "Follow corridor C115 all the way back to the main hallway near the north entrance."
+      }
+    },
+    {
+      "id": "stairwell-s116-door",
+      "name": "Stairwell S116 door",
+      "from": "east-junction-1",
+      "to": "east-stair-1",
+      "type": "door",
+      "direction": "bidirectional",
+      "lengthMeters": 4,
+      "availability": "unknown",
+      "verification": {
+        "status": "unverified",
+        "source": "UB floor plan, Davis Hall First Floor (dated 2014-07-03)",
+        "notes": "Drafted from the floor plan; not checked on site."
+      },
+      "instructions": {
+        "forward": "The stairwell S116 door is next to the end of the corridor.",
+        "reverse": "Leave stairwell S116 into the end of corridor C115."
+      }
+    },
+    {
+      "id": "corridor-c116",
+      "name": "Corridor C116",
+      "from": "east-junction-1",
+      "to": "lounge-116a",
+      "type": "corridor",
+      "direction": "bidirectional",
+      "lengthMeters": 19,
+      "availability": "unknown",
+      "verification": {
+        "status": "unverified",
+        "source": "UB floor plan, Davis Hall First Floor (dated 2014-07-03)",
+        "notes": "Drafted from the floor plan; not checked on site."
+      },
+      "instructions": {
+        "forward": "Walk along short cross corridor C116, past the stairwell, to the seating area at its end.",
+        "reverse": "From the seating area, walk along corridor C116 to where it meets corridor C115."
+      }
+    },
+    {
+      "id": "corridor-c117",
+      "name": "Corridor C117",
+      "from": "c102-south",
+      "to": "lounge-116a",
+      "type": "corridor",
+      "direction": "bidirectional",
+      "lengthMeters": 62,
+      "availability": "unknown",
+      "verification": {
+        "status": "unverified",
+        "source": "UB floor plan, Davis Hall First Floor (dated 2014-07-03)",
+        "notes": "Drafted from the floor plan; not checked on site."
+      },
+      "instructions": {
+        "forward": "Go through the doors into corridor C117 and follow it all the way to its end, at the east seating area.",
+        "reverse": "Follow corridor C117 all the way to its end, then go through the doors into the south end of the main hallway."
+      }
+    },
+    {
+      "id": "restroom-passage-2",
+      "name": "Restroom passage, Floor 2",
+      "from": "c203-north",
+      "to": "restrooms-2",
+      "type": "corridor",
+      "direction": "bidirectional",
+      "lengthMeters": 11,
+      "availability": "unknown",
+      "verification": {
+        "status": "unverified",
+        "source": "UB floor plan, Davis Hall Second Floor (dated 2014-07-03)",
+        "notes": "Drafted from the floor plan; not checked on site."
+      },
+      "instructions": {
+        "forward": "Take the side passage toward the restrooms. The restroom doors are along its left-hand wall.",
+        "reverse": "Walk back along the passage, away from the restroom doors, until it opens into the hallway."
+      }
+    },
+    {
+      "id": "c203-north-hall",
+      "name": "Hallway C203, north part",
+      "from": "c203-north",
+      "to": "elevators-2",
+      "type": "corridor",
+      "direction": "bidirectional",
+      "lengthMeters": 11,
+      "availability": "unknown",
+      "verification": {
+        "status": "unverified",
+        "source": "UB floor plan, Davis Hall Second Floor (dated 2014-07-03)",
+        "notes": "Drafted from the floor plan; not checked on site."
+      },
+      "instructions": {
+        "forward": "Walk along hallway C203, away from the long corridor. The two elevator doors are on the right-hand wall.",
+        "reverse": "Walk along hallway C203 to its end, where it meets long corridor C231."
+      }
+    },
+    {
+      "id": "c203-south-hall",
+      "name": "Hallway C203, south part",
+      "from": "elevators-2",
+      "to": "open-stair-2b",
+      "type": "corridor",
+      "direction": "bidirectional",
+      "lengthMeters": 16,
+      "availability": "unknown",
+      "verification": {
+        "status": "unverified",
+        "source": "UB floor plan, Davis Hall Second Floor (dated 2014-07-03)",
+        "notes": "Drafted from the floor plan; not checked on site."
+      },
+      "instructions": {
+        "forward": "Continue along the hallway, away from the elevators. The bottom of stairway S203B is against the left-hand wall.",
+        "reverse": "Walk along hallway C203 toward its north end. The two elevator doors are on the left-hand wall."
+      }
+    },
+    {
+      "id": "c203-to-c202",
+      "name": "Hallway C203 to corridor C202",
+      "from": "open-stair-2b",
+      "to": "c202-north",
+      "type": "corridor",
+      "direction": "bidirectional",
+      "lengthMeters": 8,
+      "availability": "unknown",
+      "verification": {
+        "status": "unverified",
+        "source": "UB floor plan, Davis Hall Second Floor (dated 2014-07-03)",
+        "notes": "Drafted from the floor plan; not checked on site."
+      },
+      "instructions": {
+        "forward": "Continue a few steps along the hallway to where it narrows into classroom corridor C202.",
+        "reverse": "Walk from the classroom corridor into the wider hallway. Stairway S203B is just ahead, against the right-hand wall."
+      }
+    },
+    {
+      "id": "stair-s203a-landing",
+      "name": "Stairway S203A landing",
+      "from": "c202-north",
+      "to": "open-stair-2a",
+      "type": "corridor",
+      "direction": "bidirectional",
+      "lengthMeters": 3,
+      "availability": "unknown",
+      "verification": {
+        "status": "unverified",
+        "source": "UB floor plan, Davis Hall Second Floor (dated 2014-07-03)",
+        "notes": "Drafted from the floor plan; not checked on site."
+      },
+      "instructions": {
+        "forward": "Stairway S203A opens off the start of the classroom corridor, on the side away from the classrooms.",
+        "reverse": "Leave the stairway at the start of classroom corridor C202."
+      }
+    },
+    {
+      "id": "classroom-205-door",
+      "name": "Classroom 205 door",
+      "from": "c202-north",
+      "to": "room-205",
+      "type": "door",
+      "direction": "bidirectional",
+      "lengthMeters": 2,
+      "availability": "unknown",
+      "verification": {
+        "status": "unverified",
+        "source": "UB floor plan, Davis Hall Second Floor (dated 2014-07-03)",
+        "notes": "Drafted from the floor plan; not checked on site."
+      },
+      "instructions": {
+        "forward": "The door to classroom 205 is on the classroom side of the corridor, at its start.",
+        "reverse": "Leave classroom 205 into the start of corridor C202."
+      }
+    },
+    {
+      "id": "classroom-204-door",
+      "name": "Classroom 204 door",
+      "from": "c202-north",
+      "to": "room-204",
+      "type": "door",
+      "direction": "bidirectional",
+      "lengthMeters": 3,
+      "availability": "unknown",
+      "verification": {
+        "status": "unverified",
+        "source": "UB floor plan, Davis Hall Second Floor (dated 2014-07-03)",
+        "notes": "Drafted from the floor plan; not checked on site."
+      },
+      "instructions": {
+        "forward": "Walk a few steps along corridor C202. The door to classroom 204 is the next door on the classroom side.",
+        "reverse": "Leave classroom 204 and walk a few steps back toward the start of corridor C202."
+      }
+    },
+    {
+      "id": "corridor-c202",
+      "name": "Corridor C202",
+      "from": "c202-north",
+      "to": "c202-mid",
+      "type": "corridor",
+      "direction": "bidirectional",
+      "lengthMeters": 13,
+      "availability": "unknown",
+      "verification": {
+        "status": "unverified",
+        "source": "UB floor plan, Davis Hall Second Floor (dated 2014-07-03)",
+        "notes": "Drafted from the floor plan; not checked on site."
+      },
+      "instructions": {
+        "forward": "Walk along classroom corridor C202, past classroom 204.",
+        "reverse": "Walk along corridor C202 toward the wide hallway, past classroom 204."
+      }
+    },
+    {
+      "id": "classroom-203-door",
+      "name": "Classroom 203 door",
+      "from": "c202-mid",
+      "to": "room-203",
+      "type": "door",
+      "direction": "bidirectional",
+      "lengthMeters": 6,
+      "availability": "unknown",
+      "verification": {
+        "status": "unverified",
+        "source": "UB floor plan, Davis Hall Second Floor (dated 2014-07-03)",
+        "notes": "Drafted from the floor plan; not checked on site."
+      },
+      "instructions": {
+        "forward": "Walk a few steps back toward the start of the corridor. The door to classroom 203 is on the classroom side.",
+        "reverse": "Leave classroom 203 into corridor C202."
+      }
+    },
+    {
+      "id": "classroom-202-door",
+      "name": "Classroom 202 door",
+      "from": "c202-mid",
+      "to": "room-202",
+      "type": "door",
+      "direction": "bidirectional",
+      "lengthMeters": 5,
+      "availability": "unknown",
+      "verification": {
+        "status": "unverified",
+        "source": "UB floor plan, Davis Hall Second Floor (dated 2014-07-03)",
+        "notes": "Drafted from the floor plan; not checked on site."
+      },
+      "instructions": {
+        "forward": "Continue along the corridor. The door to classroom 202 is on the classroom side, the last classroom before the lounge.",
+        "reverse": "Leave classroom 202 into corridor C202."
+      }
+    },
+    {
+      "id": "lounge-201-doors",
+      "name": "Lounge 201 doors",
+      "from": "c202-mid",
+      "to": "lounge-201",
+      "type": "door",
+      "direction": "bidirectional",
+      "lengthMeters": 20,
+      "availability": "unknown",
+      "verification": {
+        "status": "unverified",
+        "source": "UB floor plan, Davis Hall Second Floor (dated 2014-07-03)",
+        "notes": "Drafted from the floor plan; not checked on site."
+      },
+      "instructions": {
+        "forward": "Follow the corridor to its end and go through the double doors into lounge 201.",
+        "reverse": "From lounge 201, go through the double doors into classroom corridor C202."
+      }
+    },
+    {
+      "id": "stairwell-s229-door",
+      "name": "Stairwell S229 door",
+      "from": "lounge-201",
+      "to": "west-stair-2",
+      "type": "door",
+      "direction": "bidirectional",
+      "lengthMeters": 13,
+      "availability": "unknown",
+      "verification": {
+        "status": "unverified",
+        "source": "UB floor plan, Davis Hall Second Floor (dated 2014-07-03)",
+        "notes": "Drafted from the floor plan; not checked on site."
+      },
+      "instructions": {
+        "forward": "Cross the lounge to the door in its far corner, by the offices. The stairwell S229 door is just beyond it.",
+        "reverse": "Leave stairwell S229 and go through the corner door into lounge 201."
+      }
+    },
+    {
+      "id": "corridor-c231",
+      "name": "Corridor C231",
+      "from": "c203-north",
+      "to": "east-junction-2",
+      "type": "corridor",
+      "direction": "bidirectional",
+      "lengthMeters": 54,
+      "availability": "unknown",
+      "verification": {
+        "status": "unverified",
+        "source": "UB floor plan, Davis Hall Second Floor (dated 2014-07-03)",
+        "notes": "Drafted from the floor plan; not checked on site."
+      },
+      "instructions": {
+        "forward": "Follow long corridor C231 away from the hallway, all the way to its end near stairwell S236.",
+        "reverse": "Follow corridor C231 all the way back to hallway C203."
+      }
+    },
+    {
+      "id": "stairwell-s236-door",
+      "name": "Stairwell S236 door",
+      "from": "east-junction-2",
+      "to": "east-stair-2",
+      "type": "door",
+      "direction": "bidirectional",
+      "lengthMeters": 3,
+      "availability": "unknown",
+      "verification": {
+        "status": "unverified",
+        "source": "UB floor plan, Davis Hall Second Floor (dated 2014-07-03)",
+        "notes": "Drafted from the floor plan; not checked on site."
+      },
+      "instructions": {
+        "forward": "The stairwell S236 door is beside the end of the corridor.",
+        "reverse": "Leave stairwell S236 into the end of corridor C231."
+      }
+    },
+    {
+      "id": "corridor-c236",
+      "name": "Corridor C236",
+      "from": "east-junction-2",
+      "to": "lounge-236a",
+      "type": "corridor",
+      "direction": "bidirectional",
+      "lengthMeters": 17,
+      "availability": "unknown",
+      "verification": {
+        "status": "unverified",
+        "source": "UB floor plan, Davis Hall Second Floor (dated 2014-07-03)",
+        "notes": "Drafted from the floor plan; not checked on site."
+      },
+      "instructions": {
+        "forward": "Walk along short corridor C236, past the stairwell, to the seating area at its end.",
+        "reverse": "From the seating area, walk along corridor C236 to where it meets corridor C231."
+      }
+    },
+    {
+      "id": "restroom-passage-3",
+      "name": "Restroom passage, Floor 3",
+      "from": "c309-north",
+      "to": "restrooms-3",
+      "type": "corridor",
+      "direction": "bidirectional",
+      "lengthMeters": 11,
+      "availability": "unknown",
+      "verification": {
+        "status": "unverified",
+        "source": "UB floor plan, Davis Hall Third Floor (dated 2014-07-03)",
+        "notes": "Drafted from the floor plan; not checked on site."
+      },
+      "instructions": {
+        "forward": "Take the side passage toward the restrooms. The restroom doors are along its left-hand wall.",
+        "reverse": "Walk back along the passage, away from the restroom doors, until it opens into the hallway."
+      }
+    },
+    {
+      "id": "c309-north-hall",
+      "name": "Hallway C309, north part",
+      "from": "c309-north",
+      "to": "elevators-3",
+      "type": "corridor",
+      "direction": "bidirectional",
+      "lengthMeters": 11,
+      "availability": "unknown",
+      "verification": {
+        "status": "unverified",
+        "source": "UB floor plan, Davis Hall Third Floor (dated 2014-07-03)",
+        "notes": "Drafted from the floor plan; not checked on site."
+      },
+      "instructions": {
+        "forward": "Walk along hallway C309, away from the long corridor. The two elevator doors are on the right-hand wall.",
+        "reverse": "Walk along hallway C309 to its end, where it meets long corridor C340."
+      }
+    },
+    {
+      "id": "c309-south-hall",
+      "name": "Hallway C309, south part",
+      "from": "elevators-3",
+      "to": "open-stair-3",
+      "type": "corridor",
+      "direction": "bidirectional",
+      "lengthMeters": 11,
+      "availability": "unknown",
+      "verification": {
+        "status": "unverified",
+        "source": "UB floor plan, Davis Hall Third Floor (dated 2014-07-03)",
+        "notes": "Drafted from the floor plan; not checked on site."
+      },
+      "instructions": {
+        "forward": "Continue along the hallway, away from the elevators. Stairway S308 opens off the left-hand side.",
+        "reverse": "Walk along the hallway toward its north end. The two elevator doors are on the left-hand wall."
+      }
+    },
+    {
+      "id": "c309-to-c302",
+      "name": "Hallway C309 to corridor C302",
+      "from": "open-stair-3",
+      "to": "c302-north",
+      "type": "corridor",
+      "direction": "bidirectional",
+      "lengthMeters": 6,
+      "availability": "unknown",
+      "verification": {
+        "status": "unverified",
+        "source": "UB floor plan, Davis Hall Third Floor (dated 2014-07-03)",
+        "notes": "Drafted from the floor plan; not checked on site."
+      },
+      "instructions": {
+        "forward": "Continue a few steps along the hallway into classroom corridor C302.",
+        "reverse": "Walk from the classroom corridor toward the elevators. Stairway S308 opens off the right-hand side."
+      }
+    },
+    {
+      "id": "classroom-301c-door",
+      "name": "Classroom 301C door",
+      "from": "c302-north",
+      "to": "room-301c",
+      "type": "door",
+      "direction": "bidirectional",
+      "lengthMeters": 4,
+      "availability": "unknown",
+      "verification": {
+        "status": "unverified",
+        "source": "UB floor plan, Davis Hall Third Floor (dated 2014-07-03)",
+        "notes": "Drafted from the floor plan; not checked on site."
+      },
+      "instructions": {
+        "forward": "The door to classroom 301C is on the classroom side of the hallway, across from stairway S308.",
+        "reverse": "Leave classroom 301C into the hallway, across from stairway S308."
+      }
+    },
+    {
+      "id": "classroom-301b-door",
+      "name": "Classroom 301B door",
+      "from": "c302-north",
+      "to": "room-301b",
+      "type": "door",
+      "direction": "bidirectional",
+      "lengthMeters": 8,
+      "availability": "unknown",
+      "verification": {
+        "status": "unverified",
+        "source": "UB floor plan, Davis Hall Third Floor (dated 2014-07-03)",
+        "notes": "Drafted from the floor plan; not checked on site."
+      },
+      "instructions": {
+        "forward": "Walk a few steps along corridor C302. The door to classroom 301B is the next door on the classroom side.",
+        "reverse": "Leave classroom 301B and walk a few steps toward the elevators, to the start of corridor C302."
+      }
+    },
+    {
+      "id": "corridor-c302",
+      "name": "Corridor C302",
+      "from": "c302-north",
+      "to": "c302-south",
+      "type": "corridor",
+      "direction": "bidirectional",
+      "lengthMeters": 22,
+      "availability": "unknown",
+      "verification": {
+        "status": "unverified",
+        "source": "UB floor plan, Davis Hall Third Floor (dated 2014-07-03)",
+        "notes": "Drafted from the floor plan; not checked on site."
+      },
+      "instructions": {
+        "forward": "Walk along classroom corridor C302, past classrooms 301B and 301A, to the door of classroom 301.",
+        "reverse": "Walk along corridor C302 toward the elevators, past classrooms 301A and 301B."
+      }
+    },
+    {
+      "id": "classroom-301a-door",
+      "name": "Classroom 301A door",
+      "from": "c302-south",
+      "to": "room-301a",
+      "type": "door",
+      "direction": "bidirectional",
+      "lengthMeters": 9,
+      "availability": "unknown",
+      "verification": {
+        "status": "unverified",
+        "source": "UB floor plan, Davis Hall Third Floor (dated 2014-07-03)",
+        "notes": "Drafted from the floor plan; not checked on site."
+      },
+      "instructions": {
+        "forward": "Walk a few steps back toward the elevators. The door to classroom 301A is on the classroom side.",
+        "reverse": "Leave classroom 301A and walk a few steps along the corridor, away from the elevators."
+      }
+    },
+    {
+      "id": "classroom-301-door",
+      "name": "Classroom 301 door",
+      "from": "c302-south",
+      "to": "room-301",
+      "type": "door",
+      "direction": "bidirectional",
+      "lengthMeters": 2,
+      "availability": "unknown",
+      "verification": {
+        "status": "unverified",
+        "source": "UB floor plan, Davis Hall Third Floor (dated 2014-07-03)",
+        "notes": "Drafted from the floor plan; not checked on site."
+      },
+      "instructions": {
+        "forward": "The door to classroom 301 is on the classroom side of the corridor, near its end.",
+        "reverse": "Leave classroom 301 into corridor C302."
+      }
+    },
+    {
+      "id": "lounge-300-opening",
+      "name": "Lounge 300 opening",
+      "from": "c302-south",
+      "to": "lounge-300",
+      "type": "corridor",
+      "direction": "bidirectional",
+      "lengthMeters": 7,
+      "availability": "unknown",
+      "verification": {
+        "status": "unverified",
+        "source": "UB floor plan, Davis Hall Third Floor (dated 2014-07-03)",
+        "notes": "Drafted from the floor plan; not checked on site."
+      },
+      "instructions": {
+        "forward": "Lounge 300 opens off the side of the corridor opposite the classrooms, near the end of the corridor.",
+        "reverse": "Leave the lounge into corridor C302."
+      }
+    },
+    {
+      "id": "study-c301-walk",
+      "name": "Study tables C301",
+      "from": "c302-south",
+      "to": "study-c301",
+      "type": "corridor",
+      "direction": "bidirectional",
+      "lengthMeters": 17,
+      "availability": "unknown",
+      "verification": {
+        "status": "unverified",
+        "source": "UB floor plan, Davis Hall Third Floor (dated 2014-07-03)",
+        "notes": "Drafted from the floor plan; not checked on site."
+      },
+      "instructions": {
+        "forward": "Continue to the end of the corridor, where it turns along a row of study tables, C301.",
+        "reverse": "Walk along the study tables to the end of classroom corridor C302."
+      }
+    },
+    {
+      "id": "stairwell-s337-door",
+      "name": "Stairwell S337 door",
+      "from": "study-c301",
+      "to": "west-stair-3",
+      "type": "door",
+      "direction": "bidirectional",
+      "lengthMeters": 6,
+      "availability": "unknown",
+      "verification": {
+        "status": "unverified",
+        "source": "UB floor plan, Davis Hall Third Floor (dated 2014-07-03)",
+        "notes": "Drafted from the floor plan; not checked on site."
+      },
+      "instructions": {
+        "forward": "Walk along the study tables to the small hallway at their end. The stairwell S337 door is just inside.",
+        "reverse": "Leave stairwell S337 into the small hallway, then walk along the row of study tables."
+      }
+    },
+    {
+      "id": "corridor-c340",
+      "name": "Corridor C340",
+      "from": "c309-north",
+      "to": "east-junction-3",
+      "type": "corridor",
+      "direction": "bidirectional",
+      "lengthMeters": 54,
+      "availability": "unknown",
+      "verification": {
+        "status": "unverified",
+        "source": "UB floor plan, Davis Hall Third Floor (dated 2014-07-03)",
+        "notes": "Drafted from the floor plan; not checked on site."
+      },
+      "instructions": {
+        "forward": "Follow long corridor C340 away from the hallway, all the way to its end near stairwell S341.",
+        "reverse": "Follow corridor C340 all the way back to hallway C309."
+      }
+    },
+    {
+      "id": "stairwell-s341-door",
+      "name": "Stairwell S341 door",
+      "from": "east-junction-3",
+      "to": "east-stair-3",
+      "type": "door",
+      "direction": "bidirectional",
+      "lengthMeters": 3,
+      "availability": "unknown",
+      "verification": {
+        "status": "unverified",
+        "source": "UB floor plan, Davis Hall Third Floor (dated 2014-07-03)",
+        "notes": "Drafted from the floor plan; not checked on site."
+      },
+      "instructions": {
+        "forward": "The stairwell S341 door is beside the end of the corridor.",
+        "reverse": "Leave stairwell S341 into the end of corridor C340."
+      }
+    },
+    {
+      "id": "corridor-c341",
+      "name": "Corridor C341",
+      "from": "east-junction-3",
+      "to": "lounge-342",
+      "type": "corridor",
+      "direction": "bidirectional",
+      "lengthMeters": 16,
+      "availability": "unknown",
+      "verification": {
+        "status": "unverified",
+        "source": "UB floor plan, Davis Hall Third Floor (dated 2014-07-03)",
+        "notes": "Drafted from the floor plan; not checked on site."
+      },
+      "instructions": {
+        "forward": "Walk along short corridor C341, past the stairwell, to the seating area, room 342.",
+        "reverse": "From the seating area, walk along corridor C341 to where it meets corridor C340."
+      }
+    },
+    {
+      "id": "elevators-1-2",
+      "name": "Elevators, Floor 1 to Floor 2",
+      "from": "elevators-1",
+      "to": "elevators-2",
+      "type": "elevator",
+      "direction": "bidirectional",
+      "routingCost": 30,
+      "availability": "unknown",
+      "verification": {
+        "status": "unverified",
+        "source": "UB floor plans, Davis Hall First Floor and Second Floor (dated 2014-07-03)",
+        "notes": "Drafted from the floor plan; not checked on site."
+      },
+      "instructions": {
+        "forward": "Call an elevator, go in, and select Floor 2. Leave the elevator when it stops at Floor 2.",
+        "reverse": "Call an elevator, go in, and select Floor 1. Leave the elevator when it stops at Floor 1."
+      }
+    },
+    {
+      "id": "elevators-2-3",
+      "name": "Elevators, Floor 2 to Floor 3",
+      "from": "elevators-2",
+      "to": "elevators-3",
+      "type": "elevator",
+      "direction": "bidirectional",
+      "routingCost": 30,
+      "availability": "unknown",
+      "verification": {
+        "status": "unverified",
+        "source": "UB floor plans, Davis Hall Second Floor and Third Floor (dated 2014-07-03)",
+        "notes": "Drafted from the floor plan; not checked on site."
+      },
+      "instructions": {
+        "forward": "Call an elevator, go in, and select Floor 3. Leave the elevator when it stops at Floor 3.",
+        "reverse": "Call an elevator, go in, and select Floor 2. Leave the elevator when it stops at Floor 2."
+      }
+    },
+    {
+      "id": "elevators-1-3",
+      "name": "Elevators, Floor 1 to Floor 3",
+      "from": "elevators-1",
+      "to": "elevators-3",
+      "type": "elevator",
+      "direction": "bidirectional",
+      "routingCost": 35,
+      "availability": "unknown",
+      "verification": {
+        "status": "unverified",
+        "source": "UB floor plans, Davis Hall First Floor and Third Floor (dated 2014-07-03)",
+        "notes": "Drafted from the floor plan; not checked on site."
+      },
+      "instructions": {
+        "forward": "Call an elevator, go in, and select Floor 3. Leave the elevator when it stops at Floor 3.",
+        "reverse": "Call an elevator, go in, and select Floor 1. Leave the elevator when it stops at Floor 1."
+      }
+    },
+    {
+      "id": "west-stairwell-1-2",
+      "name": "West stairwell, Floor 1 to Floor 2",
+      "from": "west-stair-1",
+      "to": "west-stair-2",
+      "type": "stairs",
+      "direction": "bidirectional",
+      "routingCost": 15,
+      "availability": "unknown",
+      "verification": {
+        "status": "unverified",
+        "source": "UB floor plans, Davis Hall First Floor and Second Floor (dated 2014-07-03)",
+        "notes": "Drafted from the floor plan; not checked on site."
+      },
+      "instructions": {
+        "forward": "Go up the stairs one floor, to Floor 2, and leave the stairwell through the Floor 2 door.",
+        "reverse": "Go down the stairs one floor, to Floor 1, and leave the stairwell through the Floor 1 door."
+      }
+    },
+    {
+      "id": "west-stairwell-2-3",
+      "name": "West stairwell, Floor 2 to Floor 3",
+      "from": "west-stair-2",
+      "to": "west-stair-3",
+      "type": "stairs",
+      "direction": "bidirectional",
+      "routingCost": 15,
+      "availability": "unknown",
+      "verification": {
+        "status": "unverified",
+        "source": "UB floor plans, Davis Hall Second Floor and Third Floor (dated 2014-07-03)",
+        "notes": "Drafted from the floor plan; not checked on site."
+      },
+      "instructions": {
+        "forward": "Go up the stairs one floor, to Floor 3, and leave the stairwell through the Floor 3 door.",
+        "reverse": "Go down the stairs one floor, to Floor 2, and leave the stairwell through the Floor 2 door."
+      }
+    },
+    {
+      "id": "west-stairwell-1-3",
+      "name": "West stairwell, Floor 1 to Floor 3",
+      "from": "west-stair-1",
+      "to": "west-stair-3",
+      "type": "stairs",
+      "direction": "bidirectional",
+      "routingCost": 30,
+      "availability": "unknown",
+      "verification": {
+        "status": "unverified",
+        "source": "UB floor plans, Davis Hall First Floor and Third Floor (dated 2014-07-03)",
+        "notes": "Drafted from the floor plan; not checked on site."
+      },
+      "instructions": {
+        "forward": "Go up the stairs two floors, to Floor 3, and leave the stairwell through the Floor 3 door.",
+        "reverse": "Go down the stairs two floors, to Floor 1, and leave the stairwell through the Floor 1 door."
+      }
+    },
+    {
+      "id": "east-stairwell-1-2",
+      "name": "East stairwell, Floor 1 to Floor 2",
+      "from": "east-stair-1",
+      "to": "east-stair-2",
+      "type": "stairs",
+      "direction": "bidirectional",
+      "routingCost": 15,
+      "availability": "unknown",
+      "verification": {
+        "status": "unverified",
+        "source": "UB floor plans, Davis Hall First Floor and Second Floor (dated 2014-07-03)",
+        "notes": "Drafted from the floor plan; not checked on site."
+      },
+      "instructions": {
+        "forward": "Go up the stairs one floor, to Floor 2, and leave the stairwell through the Floor 2 door.",
+        "reverse": "Go down the stairs one floor, to Floor 1, and leave the stairwell through the Floor 1 door."
+      }
+    },
+    {
+      "id": "east-stairwell-2-3",
+      "name": "East stairwell, Floor 2 to Floor 3",
+      "from": "east-stair-2",
+      "to": "east-stair-3",
+      "type": "stairs",
+      "direction": "bidirectional",
+      "routingCost": 15,
+      "availability": "unknown",
+      "verification": {
+        "status": "unverified",
+        "source": "UB floor plans, Davis Hall Second Floor and Third Floor (dated 2014-07-03)",
+        "notes": "Drafted from the floor plan; not checked on site."
+      },
+      "instructions": {
+        "forward": "Go up the stairs one floor, to Floor 3, and leave the stairwell through the Floor 3 door.",
+        "reverse": "Go down the stairs one floor, to Floor 2, and leave the stairwell through the Floor 2 door."
+      }
+    },
+    {
+      "id": "east-stairwell-1-3",
+      "name": "East stairwell, Floor 1 to Floor 3",
+      "from": "east-stair-1",
+      "to": "east-stair-3",
+      "type": "stairs",
+      "direction": "bidirectional",
+      "routingCost": 30,
+      "availability": "unknown",
+      "verification": {
+        "status": "unverified",
+        "source": "UB floor plans, Davis Hall First Floor and Third Floor (dated 2014-07-03)",
+        "notes": "Drafted from the floor plan; not checked on site."
+      },
+      "instructions": {
+        "forward": "Go up the stairs two floors, to Floor 3, and leave the stairwell through the Floor 3 door.",
+        "reverse": "Go down the stairs two floors, to Floor 1, and leave the stairwell through the Floor 1 door."
+      }
+    },
+    {
+      "id": "stairway-s103-s203a",
+      "name": "Stairway S103 to S203A",
+      "from": "open-stair-1",
+      "to": "open-stair-2a",
+      "type": "stairs",
+      "direction": "bidirectional",
+      "routingCost": 15,
+      "availability": "unknown",
+      "verification": {
+        "status": "unverified",
+        "source": "UB floor plans, Davis Hall First Floor and Second Floor (dated 2014-07-03)",
+        "notes": "Drafted from the floor plan; not checked on site."
+      },
+      "instructions": {
+        "forward": "Go up stairway S103 to Floor 2. It turns back on itself at a landing halfway up.",
+        "reverse": "Go down the stairway to Floor 1. It turns back on itself at a landing halfway down."
+      }
+    },
+    {
+      "id": "stairway-s203b-s308",
+      "name": "Stairway S203B to S308",
+      "from": "open-stair-2b",
+      "to": "open-stair-3",
+      "type": "stairs",
+      "direction": "bidirectional",
+      "routingCost": 15,
+      "availability": "unknown",
+      "verification": {
+        "status": "unverified",
+        "source": "UB floor plans, Davis Hall Second Floor and Third Floor (dated 2014-07-03)",
+        "notes": "Drafted from the floor plan; not checked on site."
+      },
+      "instructions": {
+        "forward": "Go up stairway S203B to Floor 3. It turns back on itself at a landing halfway up.",
+        "reverse": "Go down stairway S308 to Floor 2. It turns back on itself at a landing halfway down."
+      }
+    }
+  ]
+}

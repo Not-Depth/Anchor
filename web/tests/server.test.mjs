@@ -19,14 +19,14 @@ test('development and built servers serve the app, shared map and modules safely
         /Anchor · Campus navigation for blind and low-vision students/,
       );
       assert.match(page.headers.get('content-security-policy'), /script-src 'self'/);
-      const data = await fetch(`${base}/data/demo_map.json`);
-      assert.equal((await data.json()).connections.length, 14);
+      const data = await fetch(`${base}/data/campus_map.json`);
+      assert.equal((await data.json()).dataStatus, 'floor_plan_unverified');
       assert.match((await fetch(`${base}/src/app.js`)).headers.get('content-type'), /javascript/);
       const voice = await (await fetch(`${base}/voice/voice_manifest.json`)).json();
       const clip = await fetch(`${base}/voice/${Object.values(voice.clips)[0]}`);
       assert.equal(clip.status, 200);
       assert.equal(clip.headers.get('content-type'), 'audio/mpeg');
-      assert.equal((await fetch(`${base}/voice/%2e%2e%2fdemo_map.json`)).status, 404);
+      assert.equal((await fetch(`${base}/voice/%2e%2e%2fcampus_map.json`)).status, 404);
       for (const path of [
         '/.git/config',
         '/scripts/server.mjs',
