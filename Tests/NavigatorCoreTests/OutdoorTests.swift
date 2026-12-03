@@ -99,4 +99,69 @@ final class OutdoorTests: XCTestCase {
             XCTAssertEqual(map.landmarks.first { $0.id == id }?.kind, .entrance, destination.name)
         }
     }
+
+    // MARK: Test 5: route
+
+    private let start = LatLon(43.0030264, -78.7878261)
+
+    private func routeToEastDoor() throws -> OutdoorRoute {
+        try XCTUnwrap(OutdoorRouter(graph: graph).route(from: Geo.local(start), to: "davis_east_door"))
+    }
+
+    func testRoutesFromWhereYouAreToTheEastEntrance() throws {
+        let route = try routeToEastDoor()
+        XCTAssertNil(route.points.first?.nodeID, "starts at the snapped position")
+        XCTAssertEqual(route.nodeIDs, ["walk_davis_north", "walk_east_corner", "east_sidewalk_s", "davis_east_door"])
+        XCTAssertEqual(route.length, 111, accuracy: 3)
+        let maneuvers = InstructionBuilder.maneuvers(for: route)
+        XCTAssertEqual(InstructionBuilder.walk(maneuvers[0], destination: route.destination),
+                       "Walk east about 85 meters, then turn right.")
+    }
+
+    func testRouteSentencesForTheWholeWalk() throws {
+        let route = try routeToEastDoor()
+        let maneuvers = InstructionBuilder.maneuvers(for: route)
+        XCTAssertEqual(maneuvers.map(\.turn), [.right, .right, nil])
+        XCTAssertEqual(maneuvers.map { InstructionBuilder.roundedMeters($0.length) }, [85, 20, 5])
+        XCTAssertEqual(InstructionBuilder.approach(.right), "In 20 meters, turn right.")
+        XCTAssertEqual(InstructionBuilder.turnNow(.right, next: maneuvers[1], destination: route.destination),
+                       "Turn right now. Then in about 20 meters, turn right.")
+        XCTAssertEqual(InstructionBuilder.turnNow(.right, next: maneuvers[2], destination: route.destination),
+                       "Turn right now. The Davis Hall east entrance is about 5 meters ahead.")
+        XCTAssertEqual(InstructionBuilder.arrived(route.destination), "You've arrived at the Davis Hall east entrance.")
+    }
+
+    func testRouteToTheNorthEntranceTurnsLeftOffTheWalkway() throws {
+        let route = try XCTUnwrap(OutdoorRouter(graph: graph).route(from: Geo.local(start), to: "davis_north_door"))
+        XCTAssertEqual(route.nodeIDs, ["walk_davis_north", "davis_north_door"])
+        let maneuvers = InstructionBuilder.maneuvers(for: route)
+        XCTAssertEqual(InstructionBuilder.walk(maneuvers[0], destination: route.destination),
+                       "Walk east about 20 meters, then turn right.")
+    }
+
+    func testNoRouteFarFromEveryWalkway() {
+        XCTAssertNil(OutdoorRouter(graph: graph).route(from: LocalPoint(0, -200), to: "davis_east_door"))
+    }
+
+    func testProgressAlongTheRoute() throws {
+        let route = try routeToEastDoor()
+        let corner = try XCTUnwrap(graph.node("walk_east_corner")).local
+        let progress = route.progress(of: corner + LocalPoint(-10, 2))
+        XCTAssertEqual(progress.along, route.distances[2] - 10, accuracy: 0.5)
+        XCTAssertEqual(progress.offRoute, 2, accuracy: 0.3)
+    }
+
+    // MARK: Test 6: turns
+
+    func testTurnAtTheEastCornerIsRight() throws {
+        XCTAssertEqual(InstructionBuilder.turn(at: "walk_east_corner", in: try routeToEastDoor()), .right)
+    }
+
+    func testTurnClassification() {
+        XCTAssertEqual(TurnDirection(angle: 25), .straight)
+        XCTAssertEqual(TurnDirection(angle: -30), .straight)
+        XCTAssertEqual(TurnDirection(angle: 45), .right)
+        XCTAssertEqual(TurnDirection(angle: -90), .left)
+        XCTAssertEqual(TurnDirection(angle: 170), .turnAround)
+    }
 }
