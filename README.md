@@ -40,8 +40,9 @@ A native iPhone app (Swift, SwiftUI) with three tabs. Each launch opens with a s
 
 | Part | Status |
 |---|---|
-| `Core/` (map model, validation, Dijkstra, guidance, depth math, alert logic, path-aware warnings, spoken phrases, floor-change logic) | Compiled with Swift 6.0.3 on Linux. **121 unit tests pass** (`swift test`), including the recorded voice clip check. The path-aware tests render synthetic LiDAR frames of walls, poles, rocks and steps. |
+| `Core/` (map model, validation, Dijkstra, guidance, depth math, alert logic, path-aware warnings, spoken phrases, floor-change logic) | Compiled with Swift 6.0.3 on Linux. **151 unit tests pass** (`swift test`), including the recorded voice clip check. The path-aware tests render synthetic LiDAR frames of walls, poles, rocks and steps. |
 | Launch animation | **Not seen on an iPhone yet.** The logo was redrawn as vector shapes and checked against the original artwork (97% overlap); the timing was previewed in a browser copy of the animation. |
+| Outdoor GPS guidance (My location) | Routing, instructions, filtering, re-routing and the demo walk are in `Core/Outdoor/` and covered by the tests (the 8 checks from the automatic-location plan). **Not walked outside yet**, and the two Davis Hall door positions come from OpenStreetMap: confirm them on site. The SwiftUI screen and Core Location code were type-checked against stand-ins only. |
 | Path-aware Nearby on a real iPhone | **Not tried yet.** The ARKit, Vision and view-model code was type-checked on Linux against stand-ins for ARKit, Vision and AVFoundation. Walk it once before relying on it; "Anything in front" is still there as a fallback. |
 | `campus_map.json` (Davis Hall) | Loads and passes all validation rules, and every one of its 500+ start/destination routes is found without passing through a room (checked by the tests). **Not walked on site yet**: arrival cues, left/right wording and door positions come from the 2014 plans. |
 | `UBAccessNavigator.xcodeproj` | Written by hand in Xcode 16's project format. Parsed and every internal reference checked, but **not yet opened in Xcode**. |
@@ -129,8 +130,9 @@ UBAccessNavigator/
    │  ├─ Guidance/   RouteGuidance: step-by-step state machine
    │  ├─ Depth/      DepthAnalyzer (pure math) + ProximityAlertPolicy
    │  ├─ Floors/     FloorChangeDetector: barometer readings → floor-change check
+   │  ├─ Outdoor/    GPS guidance: Geo math, CampusData walkways, OutdoorRouter, InstructionBuilder, LocationFilter, OutdoorNavigator, DemoWalk
    │  └─ Speech/     SpokenPhrases (everything the app can say) + VoiceClipManifest
-   ├─ Services/    AppSettings (UserDefaults), SpeechService, VoiceClipLibrary, FloorTracker (CMAltimeter), HapticsService
+   ├─ Services/    AppSettings (UserDefaults), SpeechService, VoiceClipLibrary, FloorTracker (CMAltimeter), HapticsService, LocationTracker + NavigationSession (Core Location)
    ├─ Resources/   campus_map.json, Voice/ (recorded Anchor voice clips + voice_manifest.json)
    ├─ Features/
    │  ├─ Routes/     RoutesView → RouteResultView → GuidanceView, schematic
@@ -196,6 +198,16 @@ Limits: it only knows what the camera has seen, ramps can look like steps, kinds
 - **Closures are explained.** If every route needs a closed connection, the app shows "No route found" and names it, for example "Elevators, Floor 1 to Floor 3 (unavailable)". It finds this by re-running Dijkstra with closed connections penalized. That relaxed route is used only to explain the failure and is never offered.
 - **Rooms are never shortcuts.** A route can start or end at a classroom or lecture hall but never passes through one (Davis 101 has doors on two sides, so this matters). Lounges and seating areas (`open_area`) can be walked through.
 - **Nothing is invented.** Instructions are the authored, landmark-based text from the map. Lengths are shown only when recorded; for example, stairs and elevators have none, so the screen says "Length not recorded." No compass directions or turns are generated.
+
+### Outdoor guidance from GPS ("My location")
+
+On the Routes tab, the starting point is **My location (GPS)** unless you pick a landmark. Choose a destination and tap **Start guidance**: Anchor finds you, picks the route and talks you to the right Davis Hall entrance. For a room inside, it picks whichever entrance makes the shorter total walk, then offers **Continue inside** on arrival.
+
+- **Position:** GPS readings worse than 20 m are dropped; the last 4 good ones are averaged, weighted by 1/accuracy².
+- **Snapping:** the position is moved onto the nearest walkway. Farther than 25 m from every walkway, it says "Finding your position." and waits.
+- **Speech:** the first instruction ("Walk east about 85 meters, then turn right."), "In 20 meters, turn right." before a turn, "Turn right now." at it, "Recalculating." after 3 updates in a row more than 10 m off the route, and "You've arrived at the Davis Hall east entrance." The same sentence is never repeated within 8 seconds. Outdoor directions use the iPhone voice.
+- **Data:** `Core/Outdoor/CampusData.swift` (walkways, the two doors and the building outline, from OpenStreetMap). To move a door, stand at it, read the coordinates from Apple Maps and edit its node.
+- **Demo walk:** Settings › Demo › **Simulated walk** replaces GPS with a scripted walk from the walkway west of Davis Hall (1.4 m/s, up to ±3 m of noise). **Include a wrong turn** strays 12 m off once so you hear "Recalculating." The screen and the first announcement say "Demo walk". `Resources/DavisDemoWalk.gpx` is the same walk for Xcode › Debug › Simulate Location.
 
 ### Demo scenarios (for the December 4 demo)
 
