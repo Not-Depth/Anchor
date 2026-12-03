@@ -164,4 +164,35 @@ final class OutdoorTests: XCTestCase {
         XCTAssertEqual(TurnDirection(angle: -90), .left)
         XCTAssertEqual(TurnDirection(angle: 170), .turnAround)
     }
+
+    // MARK: Test 1: filtering
+
+    private func reading(_ local: LocalPoint, _ accuracy: Double) -> LocationReading {
+        LocationReading(position: Geo.latLon(local), accuracy: accuracy)
+    }
+
+    func testFilterKeepsFourGoodReadingsAndDropsTheVagueOne() throws {
+        var filter = LocationFilter()
+        let added = [
+            filter.add(reading(LocalPoint(-38, 42), 9)), filter.add(reading(LocalPoint(-47, 40), 8)),
+            filter.add(reading(LocalPoint(-41, 33), 10)), filter.add(reading(LocalPoint(-45, 45), 12)),
+            filter.add(reading(LocalPoint(0, 0), 35)),
+        ]
+        XCTAssertEqual(added, [true, true, true, true, false])
+        XCTAssertEqual(filter.readings.count, 4)
+        XCTAssertFalse(filter.readings.contains { $0.accuracy == 35 })
+        let position = try XCTUnwrap(filter.localPosition)
+        XCTAssertEqual(position.x, -42.9, accuracy: 0.1)
+        XCTAssertEqual(position.y, 39.8, accuracy: 0.1)
+    }
+
+    func testFilterDropsInvalidReadingsAndKeepsOnlyTheLatestFour() {
+        var filter = LocationFilter()
+        XCTAssertFalse(filter.add(reading(LocalPoint(0, 0), -1)))
+        XCTAssertNil(filter.localPosition)
+        for i in 0..<6 { filter.add(reading(LocalPoint(Double(i), 0), 5)) }
+        XCTAssertEqual(filter.readings.count, 4)
+        XCTAssertEqual(filter.localPosition!.x, 3.5, accuracy: 0.01)
+        XCTAssertEqual(filter.accuracy!, 2.5, accuracy: 0.01)
+    }
 }
