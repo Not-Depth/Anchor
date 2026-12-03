@@ -138,7 +138,7 @@ struct GuidanceView: View {
                             cameraStrip("Camera paused by the system", color: Color.gray)
                         } else if let warning = nearby.currentPathWarning {
                             cameraStrip(SpokenPhrases.pathAlert(warning.alert),
-                                        color: PathAlertPolicy.spokenDistance(warning.distance) == nil ? Color.red : Color.orange)
+                                        color: PathAlertStyle(warning.alert, distance: warning.distance).color)
                         }
                     }
                     .frame(height: 200)

@@ -75,13 +75,17 @@ struct Route: Equatable {
     static let floorPlanWarning =
         "Drafted from floor plans and not yet checked on site. Doors may be locked or closed, and rooms may have changed."
 
+    static let stairsWarning = "This route uses stairs: there is no way there by elevator right now."
+
     /// Things the person should know before setting off.
     var warnings: [String] {
+        // Routes take stairs only when no elevator route exists, so say why.
+        let stairs = usesStairs ? [Self.stairsWarning] : []
         if mapDataStatus == .floorPlanUnverified {
             // One clear line instead of the same two warnings repeated for every step.
-            return [Self.floorPlanWarning]
+            return stairs + [Self.floorPlanWarning]
         }
-        var result: [String] = []
+        var result: [String] = stairs
         for leg in legs {
             let name = leg.connection.name
             if leg.connection.availability == .unknown {

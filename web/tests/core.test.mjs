@@ -83,6 +83,7 @@ test('closed elevators reroute by the stairs', () => {
   );
   assert.equal(route.ok, true);
   assert.equal(route.usesStairs, true);
+  assert.match(route.warnings[0], /uses stairs/);
   assert.ok(route.legs.every((leg) => leg.connection.type !== 'elevator'));
 });
 test('closing every way upstairs explains the blocker without offering a route', () => {
@@ -98,12 +99,27 @@ test('routes go around the Davis 101 lecture hall, never through it', () => {
   assert.deepEqual(ids(planRoute(map, 'east-entrance', 'room-205')), [
     'east-entrance-doors',
     'walkway-beside-101',
-    'stairway-s103-s203a',
-    'stair-s203a-landing',
+    'stair-s103-approach',
+    'c102-south-hall',
+    'elevators-1-2',
+    'c203-south-hall',
+    'c203-to-c202',
     'classroom-205-door',
   ]);
   // A room is still fine as the start or the destination.
   assert.equal(planRoute(map, 'room-101', 'east-entrance').ok, true);
+});
+test('every route changes floor by elevator, never by stairs', () => {
+  let checked = 0;
+  for (const start of map.landmarks.filter((landmark) => landmark.canStartHere))
+    for (const destination of map.landmarks.filter((landmark) => landmark.isDestination)) {
+      if (start.id === destination.id) continue;
+      const route = planRoute(map, start.id, destination.id);
+      if (!route.ok) continue;
+      assert.equal(route.usesStairs, false, `${start.id} → ${destination.id}`);
+      checked += 1;
+    }
+  assert.ok(checked > 500);
 });
 test('reverse travel uses the authored reverse instructions', () => {
   const route = planRoute(map, 'room-301', 'north-entrance');
@@ -367,7 +383,7 @@ test('the recorded voice covers the fixed messages and has no stale clips', asyn
   for (const phrase of spoken)
     assert.match(
       phrase,
-      /^(This is how|Depth readings|Check your floor|Floor change sensed|Camera is on|Stop\. |Person approaching|(Wall|Step|Something on the floor|Obstacle|Person) ahead, )/,
+      /^(This is how|Depth readings|Check your floor|Floor change sensed|Camera is on|Stop\. |Person (walking toward|passing on|crossing from)|(Wall|Step|Something on the floor|Obstacle|Person) ahead, )/,
       phrase,
     );
 });

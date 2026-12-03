@@ -342,6 +342,67 @@ final class PersonTrackerTests: XCTestCase {
                                           userPosition: .zero, userVelocity: .zero))
     }
 
+    // MARK: Which way they're moving
+
+    private let north = FloorVector(x: 0, z: -1)  // the user faces -z; their right is +x
+
+    private func movement(at position: FloorVector, velocity: FloorVector, userVelocity: FloorVector = .zero,
+                          previous: PersonMovement? = nil) -> PersonMovement? {
+        PersonTracker.threat(from: person(at: position, velocity: velocity), userPosition: .zero,
+                             userVelocity: userVelocity, userHeading: north, previous: previous)?.movement
+    }
+
+    func testWalkingStraightAtYouIsHeadOn() {
+        XCTAssertEqual(movement(at: FloorVector(x: 0.1, z: -3), velocity: FloorVector(x: 0, z: 1.2)), .headOn)
+    }
+
+    func testWalkingTowardYouButOffToOneSideIsPassing() {
+        // Coming down the hallway 1 m to the user's left: they'll go by, so keep going.
+        XCTAssertEqual(movement(at: FloorVector(x: -1, z: -3), velocity: FloorVector(x: 0, z: 1.2)), .passing(.left))
+        XCTAssertEqual(movement(at: FloorVector(x: 1, z: -3), velocity: FloorVector(x: 0, z: 1.2)), .passing(.right))
+        // Too far to the side to matter.
+        XCTAssertNil(movement(at: FloorVector(x: 2.5, z: -3), velocity: FloorVector(x: 0, z: 1.2)))
+    }
+
+    func testSomeoneWhoVeersAroundYouChangesFromHeadOnToPassing() {
+        // First heading straight at the user…
+        let first = movement(at: FloorVector(x: 0, z: -3), velocity: FloorVector(x: 0, z: 1.2))
+        XCTAssertEqual(first, .headOn)
+        // …a slight drift stays head-on (no flip-flopping on noisy readings)…
+        XCTAssertEqual(movement(at: FloorVector(x: 0.2, z: -2.6), velocity: FloorVector(x: 0.2, z: 1.2), previous: first), .headOn)
+        // …then they step to the user's right to go around.
+        XCTAssertEqual(movement(at: FloorVector(x: 0.9, z: -2.2), velocity: FloorVector(x: 0.3, z: 1.2), previous: .headOn),
+                       .passing(.right))
+    }
+
+    func testPassingSideDoesNotFlipOnceSaid() {
+        XCTAssertEqual(movement(at: FloorVector(x: -0.7, z: -2), velocity: FloorVector(x: 0.05, z: 1.2), previous: .passing(.left)),
+                       .passing(.left))
+    }
+
+    func testSomeoneWhoHasGoneByIsNoLongerMentioned() {
+        XCTAssertNil(movement(at: FloorVector(x: -0.9, z: 0.3), velocity: FloorVector(x: 0, z: 1.2)))
+    }
+
+    func testWalkingAcrossInFrontIsCrossing() {
+        // The user walks forward; someone walks across where the user is about to be.
+        let walking = FloorVector(x: 0, z: -1)
+        XCTAssertEqual(movement(at: FloorVector(x: -1.5, z: -1.2), velocity: FloorVector(x: 1.2, z: 0), userVelocity: walking),
+                       .crossing(from: .left))
+        XCTAssertEqual(movement(at: FloorVector(x: 1.5, z: -1.2), velocity: FloorVector(x: -1.2, z: 0), userVelocity: walking),
+                       .crossing(from: .right))
+        // Standing still, someone crossing a meter ahead goes by without touching: nothing to say.
+        XCTAssertNil(movement(at: FloorVector(x: -1.5, z: -1.2), velocity: FloorVector(x: 1.2, z: 0)))
+    }
+
+    func testCatchingUpWithSomeoneSlowerIsSameDirection() {
+        XCTAssertEqual(movement(at: FloorVector(x: 0, z: -2), velocity: FloorVector(x: 0, z: -0.5),
+                                userVelocity: FloorVector(x: 0, z: -1.3)), .sameDirection)
+        // Walking away faster than the user: nothing to say.
+        XCTAssertNil(movement(at: FloorVector(x: 0, z: -2), velocity: FloorVector(x: 0, z: -1.6),
+                              userVelocity: FloorVector(x: 0, z: -1.0)))
+    }
+
     func testTrackerFollowsThePersonAndMeasuresTheirSpeed() throws {
         var tracker = PersonTracker()
         tracker.update(detections: [FloorVector(x: 0, z: -4)], time: 0)
@@ -585,11 +646,35 @@ final class PathAlertPolicyTests: XCTestCase {
 
     func testPeopleOnACollisionCourseAreAnnouncedEvenWhenStandingStill() {
         var policy = PathAlertPolicy(alertDistance: 1.5)
-        XCTAssertEqual(policy.update(snapshot(hazard: nil, walking: false, threat: PersonThreat(distance: 2.6, approaching: true)), now: 0),
-                       .personApproaching)
+        XCTAssertEqual(policy.update(snapshot(hazard: nil, walking: false, threat: PersonThreat(distance: 2.6, movement: .headOn)), now: 0),
+                       .person(.headOn))
         var other = PathAlertPolicy(alertDistance: 1.5)
-        XCTAssertEqual(other.update(snapshot(hazard: nil, walking: true, threat: PersonThreat(distance: 1.4, approaching: false)), now: 0),
+        XCTAssertEqual(other.update(snapshot(hazard: nil, walking: true, threat: PersonThreat(distance: 1.4, movement: .standingInPath)), now: 0),
                        .hazard(PathHazard(kind: .person, distance: 1.4)))
+    }
+
+    func testWarningSaysWhatToDoAboutSomeoneMoving() {
+        XCTAssertEqual(SpokenPhrases.personMovement(.headOn), "Person walking toward you. Stop.")
+        XCTAssertEqual(SpokenPhrases.personMovement(.passing(.left)), "Person passing on your left. Keep going.")
+        XCTAssertEqual(SpokenPhrases.personMovement(.crossing(from: .right)), "Person crossing from your right. Wait.")
+        XCTAssertEqual(SpokenPhrases.personMovement(.sameDirection), "Person ahead, walking the same way. Slow down.")
+    }
+
+    func testHeadOnThenGoingAroundIsTwoDifferentMessages() {
+        var policy = PathAlertPolicy(alertDistance: 1.5)
+        XCTAssertEqual(policy.update(snapshot(hazard: nil, walking: true, threat: PersonThreat(distance: 2.5, movement: .headOn)), now: 0),
+                       .person(.headOn))
+        XCTAssertEqual(policy.update(snapshot(hazard: nil, walking: true, threat: PersonThreat(distance: 1.8, movement: .passing(.right))), now: 1.6),
+                       .person(.passing(.right)), "the user hears that it's now safe to keep going")
+        // Passing is said once, not repeated as they go by.
+        XCTAssertNil(policy.update(snapshot(hazard: nil, walking: true, threat: PersonThreat(distance: 1.0, movement: .passing(.right))), now: 5))
+    }
+
+    func testSomethingInThePathBeatsSomeonePassing() {
+        var policy = PathAlertPolicy(alertDistance: 1.5)
+        let wall = PathHazard(kind: .wall, distance: 1.8)
+        XCTAssertEqual(policy.update(snapshot(hazard: wall, walking: true, threat: PersonThreat(distance: 1.0, movement: .passing(.left))), now: 0),
+                       .hazard(wall))
     }
 
     func testWarningWording() {
@@ -602,7 +687,7 @@ final class PathAlertPolicyTests: XCTestCase {
 
     func testEveryPathWarningIsInTheVoiceCatalog() throws {
         let fixed = Set(SpokenPhrases.fixed())
-        XCTAssertEqual(SpokenPhrases.allPathWarnings().count, 1 + PathHazard.Kind.allCases.count * 7)
+        XCTAssertEqual(SpokenPhrases.allPathWarnings().count, SpokenPhrases.allPersonMovements.count + PathHazard.Kind.allCases.count * 7)
         XCTAssertTrue(fixed.isSuperset(of: SpokenPhrases.allPathWarnings()))
         // Whatever distance comes in, the sentence is one the catalog has.
         for centimeters in stride(from: 0, through: 600, by: 5) {

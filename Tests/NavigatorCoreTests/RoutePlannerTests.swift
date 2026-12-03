@@ -42,6 +42,7 @@ final class RoutePlannerTests: XCTestCase {
         let route = try XCTUnwrap(RoutePlanner(map: map).route(from: "north-entrance", to: "room-301").successValue)
         XCTAssertFalse(route.legs.contains { $0.connection.type == .elevator })
         XCTAssertTrue(route.usesStairs)
+        XCTAssertEqual(route.warnings.first, Route.stairsWarning, "says why it uses stairs")
         XCTAssertEqual(route.landmarksInOrder.last?.id, "room-301")
     }
 
@@ -63,9 +64,23 @@ final class RoutePlannerTests: XCTestCase {
         let route = try XCTUnwrap(planner.route(from: "east-entrance", to: "room-205").successValue)
         XCTAssertFalse(route.landmarksInOrder.dropLast().contains { $0.id == "room-101" })
         XCTAssertEqual(legIDs(route), [
-            "east-entrance-doors", "walkway-beside-101", "stairway-s103-s203a",
-            "stair-s203a-landing", "classroom-205-door",
+            "east-entrance-doors", "walkway-beside-101", "stair-s103-approach", "c102-south-hall",
+            "elevators-1-2", "c203-south-hall", "c203-to-c202", "classroom-205-door",
         ])
+    }
+
+    func testEveryRouteChangesFloorByElevator() throws {
+        let map = try TestSupport.campusMap()
+        let planner = RoutePlanner(map: map)
+        var checked = 0
+        for start in map.startLandmarks {
+            for destination in map.destinationLandmarks where destination.id != start.id {
+                guard let route = planner.route(from: start.id, to: destination.id).successValue else { continue }
+                XCTAssertFalse(route.usesStairs, "\(start.id) → \(destination.id)")
+                checked += 1
+            }
+        }
+        XCTAssertGreaterThan(checked, 500)
     }
 
     func testFloorPlanRoutesShowOneDataWarning() throws {

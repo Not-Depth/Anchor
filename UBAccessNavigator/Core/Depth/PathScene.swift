@@ -423,12 +423,70 @@ struct TrackedPerson: Equatable {
     var lastSeen: TimeInterval
 }
 
-/// Someone whose predicted path comes within arm's reach of the person's.
+/// A side, from the user's point of view.
+enum Side: Equatable {
+    case left, right
+    var name: String { self == .left ? "left" : "right" }
+}
+
+/// How someone nearby is moving relative to the user, so the warning can say what to do.
+enum PersonMovement: Equatable {
+    /// Standing (or barely moving) in the user's way.
+    case standingInPath
+    /// Walking straight at the user: they'd bump into each other. Stop.
+    case headOn
+    /// Walking toward the user but will go by on one side. Keep going.
+    case passing(Side)
+    /// Walking across in front of the user, coming from one side. Wait.
+    case crossing(from: Side)
+    /// Ahead, walking the same way, and the user is catching up. Slow down.
+    case sameDirection
+
+    /// Whether the user needs to change what they're doing (stop, wait, slow down).
+    var needsAction: Bool {
+        if case .passing = self { return false }
+        return true
+    }
+
+    /// For choosing between people: lower is more urgent.
+    var urgency: Int {
+        switch self {
+        case .headOn: 0
+        case .crossing: 1
+        case .sameDirection: 2
+        case .standingInPath: 3
+        case .passing: 4
+        }
+    }
+
+    /// Short label for the box on the camera view.
+    var boxLabel: String {
+        switch self {
+        case .standingInPath: "Person in path"
+        case .headOn: "Coming at you"
+        case .passing(let side): "Passing \(side.name)"
+        case .crossing: "Crossing"
+        case .sameDirection: "Same way"
+        }
+    }
+}
+
+/// Someone worth telling the user about: in the way, heading for them, crossing in front,
+/// or going by close on one side.
 struct PersonThreat: Equatable {
     /// Meters to the near side of them now.
     var distance: Double
-    /// Whether they are walking toward the person (rather than standing in the way).
-    var approaching: Bool
+    var movement: PersonMovement
+    /// The tracked person's id.
+    var personID: Int = 0
+
+    /// Whether they are walking toward the user (rather than standing in the way).
+    var approaching: Bool {
+        switch movement {
+        case .headOn, .passing: true
+        default: false
+        }
+    }
 }
 
 /// Keeps track of people between detections, so their walking speed and direction are known.
@@ -473,19 +531,62 @@ struct PersonTracker {
     /// Roughly half a person's width: distances are to their near side.
     static let bodyRadius: Float = 0.25
 
-    /// Whether `person` and the user, both keeping their current velocity, come within
-    /// `clearance` meters of each other in the next `horizon` seconds.
+    /// Slower than this, a person counts as standing.
+    static let movingSpeed: Float = 0.3
+    /// Predicted to come closer than this (center to center): they'd walk into the user.
+    static let collisionClearance: Float = 0.6
+    /// Once someone is head-on, they stay head-on until they'd clear by this much, so a
+    /// noisy reading doesn't flip "walking toward you" and "passing" back and forth.
+    static let headOnRelease: Float = 0.8
+    /// Going by closer than this is worth a "passing" message.
+    static let passingClearance: Float = 1.5
+
+    /// How `person` is moving relative to the user, if it matters: both are assumed to
+    /// keep their current velocity for the next `horizon` seconds.
+    ///
+    /// - Parameters:
+    ///   - userHeading: the way the user is walking or facing; left and right are from it.
+    ///   - previous: what this person was doing last time, for hysteresis.
     static func threat(from person: TrackedPerson, userPosition: FloorVector, userVelocity: FloorVector,
+                       userHeading: FloorVector? = nil, previous: PersonMovement? = nil,
                        horizon: Float = 3.0, clearance: Float = 0.7, range: Float = 4.0) -> PersonThreat? {
         let offset = person.position - userPosition
         guard offset.length <= range else { return nil }
         let relative = person.velocity - userVelocity
         let speedSquared = relative.dot(relative)
         let time = speedSquared < 1e-4 ? 0 : min(max(-offset.dot(relative) / speedSquared, 0), horizon)
-        let closest = (offset + relative * time).length
+        let closestOffset = offset + relative * time
+        let closest = closestOffset.length
+        let distance = Double(max(0, offset.length - bodyRadius))
+        let forward = userHeading?.normalized ?? userVelocity.normalized ?? offset.normalized ?? FloorVector(x: 0, z: -1)
+        let right = forward.right
+        func side(of vector: FloorVector) -> Side { vector.dot(right) >= 0 ? .right : .left }
+        func make(_ movement: PersonMovement) -> PersonThreat {
+            PersonThreat(distance: distance, movement: movement, personID: person.id)
+        }
+
+        guard let direction = person.velocity.normalized, person.velocity.length >= movingSpeed else {
+            return closest < clearance ? make(.standingInPath) : nil
+        }
+
+        // 1 when they walk straight at the user's front, -1 when they walk the same way.
+        let oncoming = direction.dot(forward * -1)
+        if oncoming > 0.7 {
+            let release = previous == .headOn ? headOnRelease : collisionClearance
+            if closest < release { return make(.headOn) }
+            // Already level with or behind the user: they've gone by.
+            guard closest < passingClearance, offset.dot(forward) > 0.2 else { return nil }
+            if case .passing(let earlier)? = previous { return make(.passing(earlier)) }
+            return make(.passing(side(of: closestOffset)))
+        }
         guard closest < clearance else { return nil }
-        let towardUser = offset.normalized.map { person.velocity.dot($0 * -1) } ?? 0
-        return PersonThreat(distance: Double(max(0, offset.length - bodyRadius)), approaching: towardUser > 0.3)
+        if oncoming < -0.7 {
+            // Same way: only if the user is catching up with them.
+            return relative.dot(offset) < 0 ? make(.sameDirection) : nil
+        }
+        if case .crossing(let from)? = previous { return make(.crossing(from: from)) }
+        // Walking toward the user's right means they come from the left.
+        return make(.crossing(from: direction.dot(right) >= 0 ? .left : .right))
     }
 }
 
@@ -497,8 +598,10 @@ struct PersonInView: Equatable {
     var id: Int
     /// Meters, along the floor, to the near side of them.
     var distance: Double
-    /// About to cross the user's path.
+    /// About to cross the user's path (or walk into them).
     var inPath: Bool
+    /// How they're moving relative to the user, if it matters.
+    var movement: PersonMovement? = nil
 }
 
 /// What the path-aware mode knows after a frame.
@@ -538,6 +641,8 @@ struct PathScene {
     private var handBoxes: [PixelRect] = []
     private var personBoxesTime: TimeInterval = -.infinity
     private var peopleInView: [PersonInView?] = []
+    /// What each tracked person was doing last frame (by id), so classifications don't flicker.
+    private var personMovements: [Int: PersonMovement] = [:]
 
     /// Map cells this close to a person, or to a hand, are cleared when they are seen.
     static let personClearance: Float = 0.7
@@ -553,6 +658,7 @@ struct PathScene {
         handBoxes = []
         personBoxesTime = -.infinity
         peopleInView = []
+        personMovements = [:]
     }
 
     /// - Parameters:
@@ -623,9 +729,16 @@ struct PathScene {
             PathHazardFinder.nearest(in: obstacles, from: camera.flat, heading: $0, lookAhead: Self.lookAhead)
         }
         let threats = people.people.map {
-            PersonTracker.threat(from: $0, userPosition: camera.flat, userVelocity: motionState.velocity)
+            PersonTracker.threat(from: $0, userPosition: camera.flat, userVelocity: motionState.velocity,
+                                 userHeading: motionState.heading, previous: personMovements[$0.id])
         }
-        let threat = threats.compactMap { $0 }.min { $0.distance < $1.distance }
+        personMovements = Dictionary(uniqueKeysWithValues: zip(people.people, threats).compactMap { person, threat in
+            threat.map { (person.id, $0.movement) }
+        })
+        // The most urgent person first (walking into the user beats passing by), then the nearest.
+        let threat = threats.compactMap { $0 }.min {
+            ($0.movement.urgency, $0.distance) < ($1.movement.urgency, $1.distance)
+        }
 
         if detectedPeople != nil {
             // Match each detection to the tracked person now at its position.
@@ -637,7 +750,8 @@ struct PathScene {
                 let person = people.people[index]
                 return PersonInView(id: person.id,
                                     distance: Double(max(0, (position - camera.flat).length - PersonTracker.bodyRadius)),
-                                    inPath: threats[index] != nil)
+                                    inPath: threats[index]?.movement.needsAction ?? false,
+                                    movement: threats[index]?.movement)
             }
         }
 
@@ -650,7 +764,7 @@ struct PathScene {
                 distance: Double(max(0, (person.position - camera.flat).length - r)),
                 minimum: WorldPoint(x: person.position.x - r, y: floor, z: person.position.z - r),
                 maximum: WorldPoint(x: person.position.x + r, y: floor + 1.75, z: person.position.z + r),
-                inPath: personThreat != nil))
+                inPath: personThreat?.movement.needsAction ?? false))
         }
         let found = ObjectFinder.objects(in: obstacles, floorHeight: floor, origin: camera.flat,
                                          heading: motionState.heading, lookAhead: Self.lookAhead)

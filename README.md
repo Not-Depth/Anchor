@@ -27,7 +27,7 @@ A native iPhone app (Swift, SwiftUI) with three tabs. Each launch opens with a s
 
 - **Routes**: pick a starting point and destination. Review the route, then follow landmark-based steps that you confirm one at a time. **When guidance starts, the LiDAR camera turns on** above the steps and Anchor says "Camera is on. Anchor will warn you about obstacles in your path." It then gives the same path-aware warnings as Nearby while you walk (Settings → Obstacle camera during routes; on by default, LiDAR iPhones only).
 - **Nearby** (experimental): a full-screen camera with ARKit LiDAR depth, in one of two modes (Settings → Warn about):
-  - **Things in my path** (default): warns only about what you are walking toward, for example "Obstacle ahead, 2 meters." or "Stop. Wall right in front of you.", and about people about to cross your path ("Person approaching."). Standing still it stays quiet, unless you turn sharply or lunge: then it says what is now in front of you. See [Path-aware warnings](#path-aware-warnings).
+  - **Things in my path** (default): warns only about what you are walking toward, for example "Obstacle ahead, 2 meters." or "Stop. Wall right in front of you.", and about people, by how they move: "Person walking toward you. Stop.", "Person passing on your left. Keep going.", "Person crossing from your right. Wait." or "Person ahead, walking the same way. Slow down." Standing still it stays quiet, unless you turn sharply or lunge: then it says what is now in front of you. See [Path-aware warnings](#path-aware-warnings).
   - **Anything in front**: the nearest surface in the center of the view, "Warning, object 1.2 meters away.", adding "Back up." within 0.5 m.
   - In both modes, everything found within 5 m gets a **labeled box on the camera view** that follows it, like a hit box in a game ("Obstacle · 1.8 m", "Person · 2.4 m"): orange if it's in your path, cyan otherwise. People also get a stick figure drawn on them, and no other box is ever drawn over a person. The boxes are visual only; warnings are spoken.
 - **Settings**: independent switches for spoken directions and nearby audio/haptic alerts (both alerts on by default), the Nearby mode, the alert distance (default 1.5 m) and the obstacle camera during routes. These are saved on the device. During a route, camera warnings are spoken when Speak directions is on and always vibrate.
@@ -181,7 +181,13 @@ All of this is plain Swift in `Core/Depth/` (`PathGeometry`, `PathScene`, `PathA
 3. **Short-lived map.** Points between 8 cm and 2 m above the floor go into a 10 cm floor-plan grid that forgets each cell 3 s after it was last seen. Things stay known for a moment after they leave the camera view, so a sudden turn toward a post you passed is still caught.
 4. **Walking direction.** ARKit's position over the last 0.6 s gives speed and direction (the phone can point slightly off to the side). Turning faster than about 115°/s, or speeding up by 0.7 m/s within half a second, counts as a sudden movement.
 5. **Corridor.** The nearest map cell in a 70 cm wide corridor along the walking direction is the hazard. Its kind comes from its shape: low and wide = step; low = something on the floor; wide and tall = wall; anything else, posts and poles included, = obstacle.
-6. **People.** About 5 times a second, Vision looks for body poses (stick figures) and hands. Something counts as a person only if enough of a stick figure is found: at least 5 joints, shoulders, and a head or hips, so a lone hand or arm never does. The whole stick figure (arms and hands included) and every hand, the user's own too, are left out of the map, and map cells where a person or hand now is are cleared, so an outstretched arm is never reported as an obstacle. A person's depth gives their position, and a tracker gives their walking speed. Someone whose predicted path comes within 70 cm of yours in the next 3 s is announced, whether you are walking or not.
+6. **People.** About 5 times a second, Vision looks for body poses (stick figures) and hands. Something counts as a person only if enough of a stick figure is found: at least 5 joints, shoulders, and a head or hips, so a lone hand or arm never does. The whole stick figure (arms and hands included) and every hand, the user's own too, are left out of the map, and map cells where a person or hand now is are cleared, so an outstretched arm is never reported as an obstacle. A person's depth gives their position, and a tracker gives their walking speed. Each person's movement is then classified against yours over the next 3 s:
+   - **Walking toward you** and passing within 60 cm (center to center): head-on, "Stop." Once head-on, they stay head-on until they'd clear you by 80 cm, so a noisy reading can't flip the message back and forth.
+   - **Walking toward you** but passing 60 cm–1.5 m to one side, still in front of you: "passing on your left/right. Keep going." This is also what you hear when someone who was heading at you veers off to go around. It's said once per pass, and the side never flips mid-pass.
+   - **Walking across** your path and coming within 70 cm: "crossing from your left/right. Wait."
+   - **Ahead, going your way**, and you're catching up: "Slow down."
+   - **Standing** in your way: "Person ahead, 2 meters."
+   The most urgent person is announced first. Anything else in your path takes priority over someone merely passing. Each message has its own vibration: a warning buzz (stop), a strong tap (something ahead) and a light tap (passing).
 7. **What gets said.** While walking, warnings start at the alert distance or 2 seconds of walking, whichever is further (up to 3.5 m). The same warning repeats at most every 3 s and only if it got closer; within 0.75 m it becomes "Stop." Standing still, only people on a collision course and what is in front of you right after a sudden movement are announced.
 
 8. **Boxes.** Touching map cells are grouped into objects, each named from its size with the same rules, and matched to the previous frame's objects so they keep their id. Each object's 3D box is projected onto the camera view with ARKit's `projectPoint`, and the rectangle around it is drawn with its name and distance. People's boxes and stick figures come straight from Vision's joints (placed with ARKit's display transform), and any other box touching a person's box is dropped.
@@ -193,7 +199,8 @@ Limits: it only knows what the camera has seen, ramps can look like steps, kinds
 ## 5. Routing rules
 
 - **Dijkstra** runs on a directed graph. Each bidirectional connection becomes two edges; a `one_way` connection becomes one.
-- **Unavailable connections are always excluded.** If a stairwell is closed, the route goes another way, such as the elevator.
+- **Floors are changed by elevator.** Every flight of stairs carries a 10,000 m penalty, so a route takes stairs only when there is no way by elevator (for example, every elevator closed). Such a route says so in "Before you go": "This route uses stairs: there is no way there by elevator right now."
+- **Unavailable connections are always excluded.** If an elevator is closed, the route goes another way (another elevator, or stairs as a last resort).
 - **Unknown availability** is allowed, but the route shows a "Before you go" warning.
 - **Closures are explained.** If every route needs a closed connection, the app shows "No route found" and names it, for example "Elevators, Floor 1 to Floor 3 (unavailable)". It finds this by re-running Dijkstra with closed connections penalized. That relaxed route is used only to explain the failure and is never offered.
 - **Rooms are never shortcuts.** A route can start or end at a classroom or lecture hall but never passes through one (Davis 101 has doors on two sides, so this matters). Lounges and seating areas (`open_area`) can be walked through.
@@ -219,7 +226,7 @@ On the Routes tab, the starting point is **My location (GPS)** unless you pick a
 | North entrance (C100B) → Classroom 301 | One elevator ride from Floor 1 straight to Floor 3 (no stop at Floor 2). 8 steps to confirm, each naming a landmark and an arrival cue. The floor check expects "up 2 floors". |
 | The same route with VoiceOver on | Each new step is read automatically when you confirm the last one. Repeat and Previous step work. |
 | Classroom 301 → North entrance | Uses the authored reverse directions: "…select Floor 1." |
-| East entrance (C100) → Classroom 205 | Walks along the outside wall of the Davis 101 lecture hall, not through it, then up stairway S103. |
+| East entrance (C100) → Classroom 205 | Walks along the outside wall of the Davis 101 lecture hall, not through it, then up to Floor 2 by elevator (not stairway S103). |
 | North entrance → Davis 101 lecture hall | Stays on Floor 1, about 41 m, with the single "Drafted from floor plans" warning. |
 | Nearby tab, pointed at a wall about 1 m away | The camera fills the screen with a reading of about 1 m and an orange Warning banner; with alerts on, "Warning, object 1.0 meters away." and a vibration. Closer than 0.5 m: a red banner, "Back up." and a stronger vibration. |
 
@@ -278,7 +285,7 @@ When VoiceOver is off, directions and alerts are spoken by **Matilda**, a friend
 
 - The app **never contacts ElevenLabs**. There is no API key in the app or the repo, no network use, no per-use cost, and speech starts instantly, even with no signal indoors.
 - `Core/Speech/SpokenPhrases.swift` builds every sentence the app can say from the same code that says it. With the Davis Hall map that's 259 phrases, about 25,600 characters: 74 fixed messages (voice test, both kinds of nearby alert, the camera notice, floor and depth problems) and the rest said along routes.
-- **Recorded so far: all fixed messages, plus 76 complete routes**, including North entrance → Classroom 301 and back, East entrance → Classroom 205, and North entrance to 12 destinations. That used one free plan's 10,000 characters. The other 108 route phrases need about 14,800 more characters.
+- **Recorded so far: all fixed messages, plus 531 of the 575 routes** (every demo route included). Since routes change floors by elevator, the map needs 222 phrases. The 6 still missing need about 850 more characters, and the routes that use them are spoken in the iPhone voice.
 - **One voice per route.** A route is spoken in the recorded voice only if every phrase of it has a clip; otherwise the iPhone voice speaks the whole route, so it never switches voice halfway. A test fails if a fixed message has no clip, or if a clip is left over from an old map.
 - **Settings → Voice** switches to the iPhone voice, which follows the person's Spoken Content voice and speaking rate. Recorded clips always play at their recorded speed.
 - With **VoiceOver on**, VoiceOver reads everything in its own voice, as before. Most blind iPhone users have VoiceOver on, so for them the Anchor voice is only heard if they turn VoiceOver off.
@@ -311,7 +318,7 @@ Path mode ("Things in my path", also used during routes), holding the phone at c
 - **Have someone stand in view and wave:** they get a stick figure and one "Person" box; their hand never gets a box of its own. Hold your own hand in front of the camera: no box, no warning.
 - **Put a bag or box on the floor in your path:** "Something on the floor ahead…".
 - **Walk alongside a wall:** no warnings.
-- **Someone walks toward you:** "Person approaching." Someone walking past ahead of you: nothing.
+- **Someone walks straight at you:** "Person walking toward you. Stop." (red banner, warning buzz). If they then step aside to go around: "Person passing on your right. Keep going." (cyan banner, light tap). Someone walking toward you a meter or so to one side: just the "passing" message. Someone walking across where you're about to be: "Person crossing from your left. Wait." Someone crossing well ahead, or who has already gone by: nothing.
 
 Both modes:
 

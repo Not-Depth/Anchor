@@ -301,13 +301,20 @@ final class NearbyViewModel {
     }
 
     private func deliver(_ alert: PathAlertPolicy.Alert) {
-        let close: Bool
-        switch alert {
-        case .hazard(let hazard): close = PathAlertPolicy.spokenDistance(hazard.distance) == nil
-        case .personApproaching: close = false
-        }
+        // Three different vibrations, so the feel alone says how urgent it is:
+        // a warning buzz to stop, a strong tap for something ahead, a light tap for someone
+        // passing by.
         if vibratesAlerts {
-            if close { haptics.warning() } else { haptics.proximityAlert() }
+            switch alert {
+            case .hazard(let hazard):
+                if PathAlertPolicy.spokenDistance(hazard.distance) == nil { haptics.warning() } else { haptics.proximityAlert() }
+            case .person(.headOn):
+                haptics.warning()
+            case .person(.passing):
+                haptics.gentleAlert()
+            case .person:
+                haptics.proximityAlert()
+            }
         }
         if speaksAlerts { speech.speak([SpokenPhrases.pathAlert(alert)], recordedVoice: alertsUseRecordedVoice) }
     }

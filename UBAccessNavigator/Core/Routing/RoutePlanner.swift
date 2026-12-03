@@ -5,6 +5,8 @@ import Foundation
 /// Rules that are never relaxed when building a route:
 /// - Connections marked `unavailable` are excluded.
 /// - One-way connections are only traveled `from -> to`.
+/// - Stairs are only used when there is no way by elevator: changing floors goes by
+///   elevator, however much longer the walk to it is.
 /// - Routes never pass through a room (classroom, lecture hall, restroom...): a room can
 ///   only be the start or the destination. Walking through a lecture hall in session to
 ///   save a few meters is not a route anyone should be given.
@@ -32,6 +34,9 @@ struct RoutePlanner {
     }
 
     private static let diagnosisPenalty = 1_000_000.0
+    /// Added to every flight of stairs, far more than any walk in a building, so a route
+    /// takes stairs only when no elevator route exists.
+    static let stairsPenalty = 10_000.0
 
     private let outgoing: [String: [Edge]]
     /// Landmarks a route may not pass through (rooms).
@@ -95,10 +100,11 @@ struct RoutePlanner {
 
     /// The cost of using `connection`, or `nil` if it may not be used.
     private func cost(of connection: Connection, unavailable rule: UnavailableRule) -> Double? {
-        guard connection.availability == .unavailable else { return connection.effectiveCost }
+        let base = connection.effectiveCost + (connection.type == .stairs ? Self.stairsPenalty : 0)
+        guard connection.availability == .unavailable else { return base }
         switch rule {
         case .exclude: return nil
-        case .penalize: return connection.effectiveCost + Self.diagnosisPenalty
+        case .penalize: return base + Self.diagnosisPenalty
         }
     }
 
