@@ -5,8 +5,8 @@ export const voiceOptions = ['anchor', 'browser'];
 export const defaults = Object.freeze({
   spokenDirections: false,
   speechVoice: 'anchor',
-  nearbyAudioAlerts: false,
-  nearbyHapticAlerts: false,
+  nearbyAudioAlerts: true,
+  nearbyHapticAlerts: true,
   nearbyAlertDistance: 1.5,
 });
 

@@ -244,11 +244,11 @@ test('settings persist independently and invalid stored types are discarded', ()
     setItem: (key, value) => store.set(key, value),
   };
   assert.equal(
-    saveSettings(storage, { ...defaults, nearbyHapticAlerts: true, nearbyAudioAlerts: true }),
+    saveSettings(storage, { ...defaults, nearbyHapticAlerts: false, nearbyAudioAlerts: false }),
     true,
   );
-  assert.equal(loadSettings(storage).nearbyHapticAlerts, true);
-  assert.equal(loadSettings(storage).nearbyAudioAlerts, true);
+  assert.equal(loadSettings(storage).nearbyHapticAlerts, false);
+  assert.equal(loadSettings(storage).nearbyAudioAlerts, false);
   assert.equal(loadSettings(storage).spokenDirections, false);
   store.set(SETTINGS_KEY, '{"nearbyHapticAlerts":"false","nearbyAlertDistance":-1}');
   assert.deepEqual(loadSettings(storage), defaults);
