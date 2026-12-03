@@ -240,7 +240,7 @@ struct GuidanceView: View {
                         .font(.subheadline.weight(.semibold))
                     }
                     if model.settings.cameraDuringRoutes, model.nearby.context == .guidance,
-                       model.nearby.state == .permissionDenied {
+                       case .permissionDenied = model.nearby.state {
                         Label("Camera off: allow camera access for Anchor in the Settings app to get obstacle warnings.",
                               systemImage: "camera.badge.ellipsis")
                             .font(.footnote)
