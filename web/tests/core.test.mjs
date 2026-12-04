@@ -387,9 +387,12 @@ test('the recorded voice covers the fixed messages and has no stale clips', asyn
     'Keep going straight. The seating area will be on your right.',
     "Keep going straight down the hallway. I'll tell you when the elevators are on your left.",
     'The elevators are on your left now. The call button is on the wall between the two elevator doors. Inside, turn around: the floor buttons are to the right of the doors.',
-    'Walk straight out of the elevator to the railing, then turn left. At the end of the hallway, turn left again.',
-    "You're in the side passage. The restrooms are at its end, on your left.",
-    'The restroom is on your left.',
+    'Walk straight out of the elevator to the railing, then turn left. The railing will be on your right.',
+    "I'll tell you when to turn left.",
+    'Keep walking along the hallway with the railing on your right. Arrival cue: The hallway meets long corridor C340. A side passage leads to the restrooms.',
+    'Walk along hallway C309 to its end, where it meets long corridor C340.',
+    'Turn left now, into the side passage. The restrooms are at its end.',
+    "Your destination is on your left. The men's room is on the left, and the women's room is on the right.",
   ])
     spoken.delete(cue);
   // What is left must be a fixed message, not a phrase from an old map.

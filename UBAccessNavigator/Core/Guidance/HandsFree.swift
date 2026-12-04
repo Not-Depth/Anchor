@@ -26,12 +26,27 @@ struct HandsFreeRoute: Equatable {
         /// Said before the step's instruction, e.g. "Turn left out of the door." or
         /// "The elevators will be on your left."
         var cue: String?
+        /// When set, this map step is walked as several guidance steps, one per part
+        /// (for example out of the elevator and left, then along the hallway to the next
+        /// turn), each moving on by itself. `meters`, `turn` and `cue` are then unused.
+        var parts: [Part]? = nil
+    }
+
+    /// One guidance step within a map step.
+    struct Part: Equatable {
+        var meters: Double
+        var turn: Side? = nil
+        /// What to do, shown and spoken as the step's instruction. Nil for the first part,
+        /// which uses the map's instruction.
+        var instruction: String? = nil
+        /// Said before the instruction.
+        var cue: String?
     }
 
     var startID: String
     var destinationID: String
     var legs: [Leg]
-    /// Said with "You have arrived at …", e.g. "The restroom is on your left."
+    /// Said with "You have arrived at …", e.g. "Your destination is on your left."
     var arrivalCue: String? = nil
 
     func leg(for connectionID: String) -> Leg? {
@@ -70,9 +85,10 @@ struct HandsFreeRoute: Equatable {
         return HandsFreeRoute(startID: route.start.id, destinationID: route.destination.id, legs: legs, isMeasured: false)
     }
 
-    /// The key a recorded distance is saved under: route and step.
-    static func recordingKey(route: Route, connectionID: String) -> String {
-        "\(route.start.id)>\(route.destination.id)|\(connectionID)"
+    /// The key a recorded distance is saved under: route and step (and part, for a map
+    /// step walked in parts).
+    static func recordingKey(route: Route, connectionID: String, part: Int? = nil) -> String {
+        "\(route.start.id)>\(route.destination.id)|\(connectionID)" + (part.map { "#\($0)" } ?? "")
     }
 
     /// The same profile with distances recorded on the iPhone (by `recordingKey`) in place
@@ -83,6 +99,13 @@ struct HandsFreeRoute: Equatable {
             var leg = leg
             if leg.meters != nil, let meters = recorded[Self.recordingKey(route: route, connectionID: leg.connectionID)], meters > 0.5 {
                 leg.meters = meters
+            }
+            leg.parts = leg.parts?.enumerated().map { index, part in
+                var part = part
+                if let meters = recorded[Self.recordingKey(route: route, connectionID: leg.connectionID, part: index)], meters > 0.5 {
+                    part.meters = meters
+                }
+                return part
             }
             return leg
         }
@@ -118,12 +141,17 @@ struct HandsFreeRoute: Equatable {
                 cue: "Keep going straight down the hallway. I'll tell you when the elevators are on your left."),
             Leg(connectionID: "elevators-2-3", meters: nil,
                 cue: "The elevators are on your left now. The call button is on the wall between the two elevator doors. Inside, turn around: the floor buttons are to the right of the doors."),
-            Leg(connectionID: "c309-north-hall", meters: 11.6, turn: .left,
-                cue: "Walk straight out of the elevator to the railing, then turn left. At the end of the hallway, turn left again."),
+            Leg(connectionID: "c309-north-hall", meters: 11.6, parts: [
+                Part(meters: 2, turn: .left,
+                     cue: "Walk straight out of the elevator to the railing, then turn left. The railing will be on your right."),
+                Part(meters: 10, turn: .left,
+                     instruction: "Keep walking along the hallway with the railing on your right.",
+                     cue: "I'll tell you when to turn left."),
+            ]),
             Leg(connectionID: "restroom-passage-3", meters: 7.6, turn: .left,
-                cue: "You're in the side passage. The restrooms are at its end, on your left."),
+                cue: "Turn left now, into the side passage. The restrooms are at its end."),
         ],
-        arrivalCue: "The restroom is on your left."
+        arrivalCue: "Your destination is on your left. The men's room is on the left, and the women's room is on the right."
     )
 }
 

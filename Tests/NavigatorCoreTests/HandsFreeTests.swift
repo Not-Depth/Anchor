@@ -249,18 +249,23 @@ final class HandsFreeTests: XCTestCase {
         XCTAssertTrue(tracker.update(position: p, floorChangeSensed: true)); advance("Floor 3")
         heading = 90
 
-        // Floor 3: out to the railing, left, along the hallway, left into the passage.
+        // Floor 3: out to the railing and left (its own step), along the hallway, then
+        // "Turn left now" into the passage.
+        XCTAssertEqual(guidance.current.directionCue?.hasPrefix("Walk straight out of the elevator"), true)
         r = walk(&tracker, from: p, degrees: heading, meters: 1.6); p = r.at
-        XCTAssertFalse(turn(&tracker, at: p, from: 90, to: 0))
+        XCTAssertFalse(r.done)
+        XCTAssertTrue(turn(&tracker, at: p, from: 90, to: 0)); advance("turned left at the railing")
+        XCTAssertEqual(guidance.current.directionCue, "I'll tell you when to turn left.")
         r = walk(&tracker, from: p, degrees: 0, meters: 9.4); p = r.at
         XCTAssertFalse(r.done)
         XCTAssertTrue(turn(&tracker, at: p, from: 0, to: -90)); advance("left into the passage")
+        XCTAssertEqual(guidance.current.directionCue?.hasPrefix("Turn left now"), true)
         r = walk(&tracker, from: p, degrees: -90, meters: 7.4); p = r.at
         XCTAssertFalse(r.done)
         XCTAssertTrue(turn(&tracker, at: p, from: -90, to: -180)); advance("restrooms on the left")
 
         XCTAssertTrue(guidance.isFinished, "\(log)")
-        XCTAssertEqual(log.count, 7, "\(log)")
+        XCTAssertEqual(log.count, 8, "\(log)")
     }
 
     // MARK: Recorded distances and cues
@@ -284,6 +289,26 @@ final class HandsFreeTests: XCTestCase {
         let elevator = try XCTUnwrap(guidance.steps.first { $0.floorChange != nil })
         XCTAssertEqual(elevator.spokenPhrases.first?.hasPrefix("The elevators are on your left now."), true)
         let arrived = try XCTUnwrap(guidance.steps.last)
-        XCTAssertEqual(arrived.spokenPhrases, ["You have arrived at Floor 3 restroom.", "The restroom is on your left."])
+        XCTAssertEqual(arrived.spokenPhrases, ["You have arrived at Floor 3 restroom.",
+                                               "Your destination is on your left. The men's room is on the left, and the women's room is on the right."])
+    }
+
+    func testTheHallwayAfterTheElevatorIsTwoSteps() throws {
+        let route = try demoRoute()
+        let guidance = RouteGuidance(route: route)
+        let hallway = guidance.steps.filter {
+            guard case .travel(let i) = $0.kind else { return false }
+            return route.legs[i].connection.id == "c309-north-hall"
+        }
+        XCTAssertEqual(hallway.map(\.partIndex), [0, 1])
+        XCTAssertEqual(hallway.map(\.handsFreeGoal), [.walk(meters: 2, turn: .left), .walk(meters: 10, turn: .left)])
+        XCTAssertNil(hallway[0].arrivalCue, "the landmark's cue comes with the last part")
+        XCTAssertNotNil(hallway[1].arrivalCue)
+        XCTAssertEqual(guidance.steps.last?.progressLabel, "Step \(guidance.steps.count) of \(guidance.steps.count)")
+        // A recorded distance for a part replaces just that part.
+        let key = HandsFreeRoute.recordingKey(route: route, connectionID: "c309-north-hall", part: 1)
+        XCTAssertEqual(key, "room-203>restrooms-3|c309-north-hall#1")
+        let recorded = RouteGuidance(route: route, recorded: [key: 12.5]).steps.filter { $0.partIndex != nil }
+        XCTAssertEqual(recorded.map(\.handsFreeGoal), [.walk(meters: 2, turn: .left), .walk(meters: 12.5, turn: .left)])
     }
 }
