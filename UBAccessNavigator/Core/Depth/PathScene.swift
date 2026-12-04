@@ -643,6 +643,8 @@ struct PathSnapshot: Equatable {
     /// Where the phone is in ARKit's world (meters), for measuring how far the person has
     /// walked on hands-free routes.
     var cameraPosition: WorldPoint? = nil
+    /// Which way the phone points along the floor, for noticing turns on hands-free routes.
+    var cameraFacing: FloorVector? = nil
 }
 
 /// Combines the map, motion and people into a snapshot for each depth frame.
@@ -803,6 +805,7 @@ struct PathScene {
 
         return PathSnapshot(time: time, motion: motionState, hazard: hazard, personThreat: threat,
                             peopleTracked: people.people.count, floorKnown: floorKnown, objects: objects,
-                            peopleInView: peopleInView, cameraPosition: camera)
+                            peopleInView: peopleInView, cameraPosition: camera,
+                            cameraFacing: frame.pose.facing)
     }
 }

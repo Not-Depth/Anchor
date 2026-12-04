@@ -256,7 +256,13 @@ Map `dataStatus` values: `fictional_demo`, `floor_plan_unverified` (the current 
 
 ### Hands-free route (Classroom 203 → Restrooms 307 and 308)
 
-This route moves to the next step by itself; nothing needs confirming. The obstacle camera's motion tracking (ARKit) measures how far you've walked on each step, and the step ends after 85% of its measured distance. The elevator step ends when the barometer senses Floor 3 (or ARKit sees the phone rise a floor). "I've reached …" still works if it moves on too early or too late. Steps can also carry a direction cue spoken before the instruction ("The elevators will be on your left."). The distances and cues live in `Core/Guidance/HandsFree.swift`; they're calibrated from a video of the walk. Needs the obstacle camera on (Settings) and an iPhone with LiDAR; otherwise the route works the usual way.
+This route moves to the next step by itself; nothing needs confirming. The obstacle camera's motion tracking (ARKit) measures how far you've walked and which way the phone points:
+
+- **Straight steps** end after 85% of their measured distance.
+- **Steps that end with a turn** (out of the classroom, to the elevators, into the side passage, to the restrooms) end when you make that turn (60° or more within 3 s, after at least half the distance), or after 130% of the distance if the turn is missed.
+- **The elevator step** ends when the barometer senses Floor 3 (or ARKit sees the phone rise a floor).
+
+Each step also gets a direction cue, spoken before the instruction ("Once you're out of the classroom, turn left. The railing will be on your right."). Distances and cues were calibrated from a video of the walk on December 3, 2026 (pace about 0.95 m/s). They live in `Core/Guidance/HandsFree.swift`. A test replays the walk from the video and checks every step moves on by itself at the right place. "I've reached …" still works if a step moves on too early or too late. Needs the obstacle camera on (Settings) and an iPhone with LiDAR; otherwise the route works the usual way. The cues aren't recorded in the Anchor voice yet, so this route uses the iPhone voice.
 
 During any route with the camera on, the camera fills the screen as in Nearby, with the step and buttons on top.
 

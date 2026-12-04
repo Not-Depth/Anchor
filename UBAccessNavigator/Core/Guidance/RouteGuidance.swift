@@ -120,7 +120,7 @@ struct RouteGuidance: Equatable {
             var goal: HandsFreeTracker.Goal?
             if let measured {
                 if let meters = measured.meters {
-                    goal = .walk(meters: meters)
+                    goal = .walk(meters: meters, turn: measured.turn)
                 } else if let floorChange {
                     goal = .changeFloor(floorChange)
                 }

@@ -284,7 +284,8 @@ struct GuidanceView: View {
             if case .changeFloor = goal, floorSensed { guidance.confirmCurrentStep() }
             return
         }
-        if handsFree.update(position: position, floorChangeSensed: floorSensed) {
+        if handsFree.update(position: position, facing: model.nearby.currentSnapshot?.cameraFacing,
+                            floorChangeSensed: floorSensed) {
             guidance.confirmCurrentStep()
         }
     }
