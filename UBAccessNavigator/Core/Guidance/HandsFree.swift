@@ -4,9 +4,11 @@ import Foundation
 // moves to the next step by itself instead of waiting for "I've reached …".
 //
 // How it knows: during guidance the obstacle camera is on, and ARKit's motion tracking
-// says how far the phone has moved. Each walking step has a measured distance; once the
-// person has walked most of it, the step is done. A step that changes floor is done when
-// the barometer senses the floor change (or ARKit sees the phone rise or drop a floor).
+// says how far the phone has moved and which way it points. Each walking step has a
+// measured distance; once the person has walked most of it, the step is done. A step that
+// ends with a turn (the elevators on your left, a side passage) is done when the person
+// makes that turn, after at least half the distance. A step that changes floor is done
+// when the barometer senses the floor change (or ARKit sees the phone rise or drop a floor).
 // The "I'm here" button still works, for when it moves on too early or too late.
 //
 // Plain Swift, so the rules are unit-tested. GuidanceView feeds it the camera position.
@@ -19,6 +21,8 @@ struct HandsFreeRoute: Equatable {
         /// Meters actually walked on this step, measured on site. Nil for a step that
         /// changes floor (elevator, stairs): that one ends with the floor change.
         var meters: Double?
+        /// The turn that ends this step, if it ends with one.
+        var turn: Side? = nil
         /// Said before the step's instruction, e.g. "Turn left out of the door." or
         /// "The elevators will be on your left."
         var cue: String?
@@ -45,19 +49,32 @@ struct HandsFreeRoute: Equatable {
 
     /// Demo route, Classroom 203 → Restrooms 307 and 308.
     ///
-    /// Distances are still the floor-plan estimates and the cues are still empty: both get
-    /// filled in from the video of the walk.
+    /// Calibrated from a video of the walk (December 3, 2026): the walking pace (about
+    /// 0.95 m/s, from the floor-plan totals and 74 steps a minute) times how long each step
+    /// took, and the sides and turns as seen in the video. From the classroom door:
+    /// turn left (railing on the right), through a pair of open doors after about 9 m,
+    /// past the seating area and the open stairway on the right, to the end of the hallway
+    /// where the elevators are on the left. On Floor 3: straight out to the railing, turn
+    /// left (railing on the right), left again at the end into the side passage, and the
+    /// restrooms are on the left at its end.
     static let classroom203ToRestrooms3 = HandsFreeRoute(
         startID: "room-203",
         destinationID: "restrooms-3",
         legs: [
-            Leg(connectionID: "classroom-203-door", meters: 6),
-            Leg(connectionID: "corridor-c202", meters: 13),
-            Leg(connectionID: "c203-to-c202", meters: 8),
-            Leg(connectionID: "c203-south-hall", meters: 16),
-            Leg(connectionID: "elevators-2-3", meters: nil),
-            Leg(connectionID: "c309-north-hall", meters: 11),
-            Leg(connectionID: "restroom-passage-3", meters: 11),
+            Leg(connectionID: "classroom-203-door", meters: 4, turn: .left,
+                cue: "Once you're out of the classroom, turn left. The railing will be on your right."),
+            Leg(connectionID: "corridor-c202", meters: 8.5,
+                cue: "Keep the railing on your right. You'll go through a pair of open doors."),
+            Leg(connectionID: "c203-to-c202", meters: 8,
+                cue: "Keep going straight. The seating area will be on your right."),
+            Leg(connectionID: "c203-south-hall", meters: 21, turn: .left,
+                cue: "Keep going straight to the end of the hallway. The elevators are on your left at the end."),
+            Leg(connectionID: "elevators-2-3", meters: nil,
+                cue: "The call button is on the wall between the two elevators. Inside, turn around: the floor buttons are to the right of the doors."),
+            Leg(connectionID: "c309-north-hall", meters: 14, turn: .left,
+                cue: "Walk straight out of the elevator to the railing, then turn left. At the end of the hallway, turn left again."),
+            Leg(connectionID: "restroom-passage-3", meters: 9, turn: .left,
+                cue: "Walk to the end of the passage. The restrooms are on your left."),
         ]
     )
 }
@@ -66,8 +83,8 @@ struct HandsFreeRoute: Equatable {
 struct HandsFreeTracker {
     /// What ends the current step.
     enum Goal: Equatable {
-        /// Walk about this many meters.
-        case walk(meters: Double)
+        /// Walk about this many meters, and make this turn at the end if there is one.
+        case walk(meters: Double, turn: Side? = nil)
         /// Go up or down this many floors.
         case changeFloor(ExpectedFloorChange)
     }
@@ -81,12 +98,23 @@ struct HandsFreeTracker {
     static let maximumJump: Float = 3.0
     /// ARKit's backup for the barometer: the phone rising or dropping this much per floor.
     static let floorHeight: Float = 3.0
+    /// A step that ends with a turn ends when the person turns at least this much…
+    static let turnAngle: Float = 60 * .pi / 180
+    /// …within this many updates (3 seconds at four updates a second)…
+    static let turnWindow = 12
+    /// …after walking at least this share of the step (so a turn at the start of the step,
+    /// such as stepping out of the elevator, doesn't count)…
+    static let turnAfterShare = 0.5
+    /// …or, if they never make the turn, after this share of the distance.
+    static let turnFallbackShare = 1.3
 
     private(set) var goal: Goal?
     /// Meters walked on this step so far.
     private(set) var walked = 0.0
     private var anchor: WorldPoint?
     private var startHeight: Float?
+    /// Recent directions the phone pointed, newest last.
+    private var facings: [FloorVector] = []
 
     /// Starts measuring a new step.
     mutating func begin(_ goal: Goal?) {
@@ -94,20 +122,33 @@ struct HandsFreeTracker {
         walked = 0
         anchor = nil
         startHeight = nil
+        facings = []
     }
 
     /// Meters left on a walking step, or nil.
     var remaining: Double? {
-        guard case .walk(let meters)? = goal else { return nil }
+        guard case .walk(let meters, _)? = goal else { return nil }
         return max(0, meters - walked)
     }
 
-    /// Takes the camera's latest position (and whether the barometer has sensed the
-    /// expected floor change). Returns true once the step is done.
-    mutating func update(position: WorldPoint, floorChangeSensed: Bool = false) -> Bool {
+    /// The biggest turn toward `side` over the last few updates, in radians: from any
+    /// recent direction to the current one.
+    func recentTurn(toward side: Side) -> Float {
+        guard let last = facings.last else { return 0 }
+        let turns = facings.map { atan2(last.dot($0.right), last.dot($0)) }  // positive = right
+        return side == .right ? (turns.max() ?? 0) : -(turns.min() ?? 0)
+    }
+
+    /// Takes the camera's latest position and direction (and whether the barometer has
+    /// sensed the expected floor change). Returns true once the step is done.
+    mutating func update(position: WorldPoint, facing: FloorVector? = nil, floorChangeSensed: Bool = false) -> Bool {
         guard let goal else { return false }
         if startHeight == nil { startHeight = position.y }
         defer { if anchor == nil { anchor = position } }
+        if let facing {
+            facings.append(facing)
+            if facings.count > Self.turnWindow { facings.removeFirst(facings.count - Self.turnWindow) }
+        }
 
         if let last = anchor {
             let move = (position.flat - last.flat).length
@@ -120,8 +161,11 @@ struct HandsFreeTracker {
         }
 
         switch goal {
-        case .walk(let meters):
+        case .walk(let meters, nil):
             return walked >= meters * Self.arrivalShare
+        case .walk(let meters, let side?):
+            if walked >= meters * Self.turnAfterShare, recentTurn(toward: side) >= Self.turnAngle { return true }
+            return walked >= meters * Self.turnFallbackShare
         case .changeFloor(let change):
             if floorChangeSensed { return true }
             let rise = position.y - (startHeight ?? position.y)

@@ -129,7 +129,28 @@ struct ObstacleMap {
         /// Lowest and highest point, in meters above the floor.
         var bottom: Float
         var top: Float
+        /// Separate frames this cell was seen in. A real rock stays put from frame to
+        /// frame; a glint on a shiny floor moves with the viewing angle, so it lands in a
+        /// cell for a frame or two and then elsewhere.
+        var frames: Int = 1
+
+        /// Whether this cell counts as something solid: enough points, and for anything
+        /// low to the ground, seen in enough frames that it isn't a reflection.
+        var isSolid: Bool {
+            hits >= ObstacleMap.minimumHits && (top > ObstacleMap.lowObjectHeight || frames >= ObstacleMap.lowObjectFrames)
+        }
     }
+
+    /// A cell needs this many points before it counts, which ignores stray LiDAR noise.
+    static let minimumHits = 3
+    /// Things no taller than this (meters above the floor) are "low": on a polished floor,
+    /// reflections of lights and windows show up at this height.
+    static let lowObjectHeight: Float = 0.3
+    /// Low things must be seen in this many frames (about half a second) to count.
+    static let lowObjectFrames = 5
+    /// Points this low must have ARKit's high depth confidence; glare and reflections on
+    /// shiny floors usually come back with medium or low confidence.
+    static let lowPointConfidence = DepthConfidence.high
 
     /// Above this height (meters above the floor) things are out of reach: ceilings.
     static let maximumHeight: Float = 2.0
@@ -162,6 +183,7 @@ struct ObstacleMap {
                 cell.hits += 1
                 cell.bottom = min(cell.bottom, height)
                 cell.top = max(cell.top, height)
+                if time > cell.lastSeen { cell.frames += 1 }
                 cell.lastSeen = time
                 cells[key] = cell
             } else {
@@ -216,16 +238,13 @@ struct PathHazard: Equatable {
 enum PathHazardFinder {
     /// Half the width of the corridor someone walks through: shoulders plus a margin.
     static let halfWidth: Float = 0.35
-    /// A cell needs this many points before it counts, which ignores stray LiDAR noise.
-    static let minimumHits = 3
-
     /// The nearest thing on the map in the corridor ahead, within `lookAhead` meters.
     static func nearest(in map: ObstacleMap, from origin: FloorVector, heading: FloorVector,
                         lookAhead: Float) -> PathHazard? {
         let right = heading.right
         let margin = map.cellSize / 2
         var nearest: (along: Float, lateral: Float)?
-        for (key, cell) in map.cells where cell.hits >= minimumHits {
+        for (key, cell) in map.cells where cell.isSolid {
             let offset = map.center(of: key) - origin
             let along = offset.dot(heading)
             let lateral = offset.dot(right)
@@ -254,7 +273,7 @@ enum PathHazardFinder {
         let right = heading.right
         let binSize: Float = 0.1
         var topByBin: [Int: Float] = [:]
-        for (key, cell) in map.cells where cell.hits >= minimumHits {
+        for (key, cell) in map.cells where cell.isSolid {
             let offset = map.center(of: key) - origin
             let cellAlong = offset.dot(heading)
             let cellLateral = offset.dot(right)
@@ -325,7 +344,7 @@ enum ObjectFinder {
     /// Groups touching map cells into objects and gives each a kind from its size.
     static func objects(in map: ObstacleMap, floorHeight: Float, origin: FloorVector,
                         heading: FloorVector?, lookAhead: Float) -> [Found] {
-        let solid = map.cells.filter { $0.value.hits >= PathHazardFinder.minimumHits }
+        let solid = map.cells.filter { $0.value.isSolid }
         var unvisited = Set(solid.keys.filter { (map.center(of: $0) - origin).length <= range })
         var found: [Found] = []
         while let seed = unvisited.first {
@@ -624,6 +643,8 @@ struct PathSnapshot: Equatable {
     /// Where the phone is in ARKit's world (meters), for measuring how far the person has
     /// walked on hands-free routes.
     var cameraPosition: WorldPoint? = nil
+    /// Which way the phone points along the floor, for noticing turns on hands-free routes.
+    var cameraFacing: FloorVector? = nil
 }
 
 /// Combines the map, motion and people into a snapshot for each depth frame.
@@ -688,7 +709,8 @@ struct PathScene {
 
         // People and hands are left out of the map: they move, and people are tracked
         // separately.
-        let points = frame.worldPoints(step: Self.pointStep, excluding: personBoxes + handBoxes)
+        let ranked = frame.rankedWorldPoints(step: Self.pointStep, excluding: personBoxes + handBoxes)
+        let points = ranked.points
 
         if let detected = detectedFloorHeight, detected < camera.y - 0.5, detected > camera.y - 2.3 {
             floorHeight = detected
@@ -700,8 +722,13 @@ struct PathScene {
         // things well above the floor, so the floor itself is never reported.
         let floor = floorHeight ?? camera.y - 1.3
 
+        // Low points only count with high confidence: reflections on shiny floors come back
+        // as medium- or low-confidence points just above the floor.
+        let mapPoints = zip(points, ranked.highConfidence).compactMap { point, high in
+            high || point.y - floor > ObstacleMap.lowObjectHeight ? point : nil
+        }
         obstacles.forget(olderThan: time)
-        obstacles.add(points, floorHeight: floor,
+        obstacles.add(mapPoints, floorHeight: floor,
                       minimumHeight: floorKnown ? ObstacleMap.floorTolerance : 0.5, time: time)
 
         let motionState = motion.update(position: camera, facing: frame.pose.facing, time: time)
@@ -778,6 +805,7 @@ struct PathScene {
 
         return PathSnapshot(time: time, motion: motionState, hazard: hazard, personThreat: threat,
                             peopleTracked: people.people.count, floorKnown: floorKnown, objects: objects,
-                            peopleInView: peopleInView, cameraPosition: camera)
+                            peopleInView: peopleInView, cameraPosition: camera,
+                            cameraFacing: frame.pose.facing)
     }
 }

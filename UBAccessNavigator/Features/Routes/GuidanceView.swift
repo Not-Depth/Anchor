@@ -240,7 +240,7 @@ struct GuidanceView: View {
                         .font(.subheadline.weight(.semibold))
                     }
                     if model.settings.cameraDuringRoutes, model.nearby.context == .guidance,
-                       model.nearby.state == .permissionDenied {
+                       case .permissionDenied = model.nearby.state {
                         Label("Camera off: allow camera access for Anchor in the Settings app to get obstacle warnings.",
                               systemImage: "camera.badge.ellipsis")
                             .font(.footnote)
@@ -284,7 +284,8 @@ struct GuidanceView: View {
             if case .changeFloor = goal, floorSensed { guidance.confirmCurrentStep() }
             return
         }
-        if handsFree.update(position: position, floorChangeSensed: floorSensed) {
+        if handsFree.update(position: position, facing: model.nearby.currentSnapshot?.cameraFacing,
+                            floorChangeSensed: floorSensed) {
             guidance.confirmCurrentStep()
         }
     }
