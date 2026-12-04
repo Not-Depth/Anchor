@@ -271,7 +271,7 @@ Map `dataStatus` values: `fictional_demo`, `floor_plan_unverified` (the current 
 
 ### Choosing a route by voice
 
-On the Routes tab the microphone listens as soon as the tab shows; there's nothing to turn on. Say where you are and where you're going ("From Classroom 203 to Floor 3 restroom", "I'm at room 202, take me to the restroom on the third floor", or just "Floor 3 restroom" to start from your GPS position). Anchor reads the trip back, "The route is set from Classroom 203, Floor 2, to Floor 3 restroom. Say yes to start.", and "yes" does what Find route does ("no" starts over). The microphone pauses while Anchor speaks, so it never hears itself.
+On the Routes tab the microphone listens as soon as the tab shows; there's nothing to turn on. Say where you are and where you're going ("From Classroom 203 to Floor 3 restroom", "I'm at room 202, take me to the restroom on the third floor", or just "Floor 3 restroom" to start from your GPS position). Anchor reads the trip back, "The route is set from Classroom 203, Floor 2, to Floor 3 restroom. Say yes to start.", and "yes" opens guidance straight away, the same as the Start guidance button, with no route summary in between ("no" starts over). The microphone pauses while Anchor speaks, so it never hears itself.
 
 - Recognition runs on the iPhone when it supports it (`Services/VoiceCommandService.swift`); the matching of place names is plain Swift and tested (`Core/Speech/VoiceRouteCommand.swift`). Room numbers count most, then words like "restroom" or "entrance", then the floor. A vague "the restroom" (one on every floor) isn't guessed.
 - The confirmation for Classroom 202 or 203 → Floor 3 restroom is recorded in the Anchor voice; other trips are read in the iPhone voice.
@@ -282,7 +282,7 @@ On the Routes tab the microphone listens as soon as the tab shows; there's nothi
 This route moves to the next step by itself; nothing needs confirming. The obstacle camera's motion tracking (ARKit) measures how far you've walked and which way the phone points:
 
 - **Straight steps** end after 85% of their measured distance.
-- **Steps that end with a turn** (out of the classroom, to the elevators, into the side passage, to the restrooms) end when you make that turn (60° or more within 3 s, after at least half the distance), or after 130% of the distance if the turn is missed.
+- **Steps that end with a turn** (out of the classroom, to the elevators, into the side passage, to the restrooms) end when you make that turn (45° or more within 4 s, after at least half the distance), or once you have walked the whole distance if you walk past without turning. What a straight step leaves unwalked when it ends early carries over to the next step, so the steps after it don't end late.
 - **The elevator step** ends when the barometer senses Floor 3 (or ARKit sees the phone rise a floor).
 
 Each step also gets a direction cue, spoken before the instruction ("Once you're out of the classroom, turn left. The railing will be on your right."). Distances and cues were calibrated from a video of the walk on December 3, 2026 (pace about 0.95 m/s). They live in `Core/Guidance/HandsFree.swift`. A test replays the walk from the video and checks every step moves on by itself at the right place. "I've reached …" still works if a step moves on too early or too late. Needs the obstacle camera on (Settings) and an iPhone with LiDAR; otherwise the route works the usual way. The cues aren't recorded in the Anchor voice yet, so this route uses the iPhone voice.

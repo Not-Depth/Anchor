@@ -5,7 +5,8 @@ import SwiftUI
 ///
 /// Or say it: the microphone listens as soon as the tab shows ("From Classroom 203 to
 /// Floor 3 restroom"). Anchor reads the trip back ("The route is set from … Say yes to
-/// start.") and a "yes" does what the Find route button does.
+/// start.") and a "yes" does what the Start guidance button does: guidance opens straight
+/// away, with no route summary in between.
 struct RoutesView: View {
     /// The "Starting point" choice that means "use GPS".
     static let myLocationID = "my-location"
@@ -16,6 +17,8 @@ struct RoutesView: View {
     @State private var destinationID: String?
     @State private var path: [RouteRequest] = []
     @State private var outdoorPlan: OutdoorPlan?
+    /// Indoor guidance, opened straight from this screen (no route summary in between).
+    @State private var guidance: RouteGuidance?
     @State private var voice = VoiceCommandService()
     /// Anchor has read the trip back and is waiting for "yes".
     @State private var awaitingYes = false
@@ -41,12 +44,17 @@ struct RoutesView: View {
                 OutdoorGuidanceView(plan: plan)
                     .environment(model)
             }
+            .fullScreenCover(item: $guidance) { guidance in
+                GuidanceView(guidance: guidance)
+                    .environment(model)
+            }
         }
         // Listen only while this screen is the one showing.
         .onAppear { updateListening() }
         .onDisappear { voice.stop() }
         .onChange(of: path) { updateListening() }
         .onChange(of: outdoorPlan) { updateListening() }
+        .onChange(of: guidance) { updateListening() }
         .onChange(of: model.map != nil) { updateListening() }
     }
 
@@ -68,7 +76,7 @@ struct RoutesView: View {
                 if usesMyLocation {
                     Text("Outside, Anchor uses GPS to find you and guides you to the best Davis Hall entrance, then indoor directions continue from there. Inside the building, choose the landmark you're at instead.")
                 } else {
-                    Text("Choose the landmark you are at now. You'll confirm it before guidance starts; the app does not track your position indoors.")
+                    Text("Choose the landmark you are at now. Guidance starts right away and moves on as you walk.")
                 }
             }
 
@@ -76,7 +84,7 @@ struct RoutesView: View {
                 Button {
                     findRoute()
                 } label: {
-                    Text(usesMyLocation ? "Start guidance" : "Find route")
+                    Text("Start guidance")
                         .frame(maxWidth: .infinity, minHeight: 44)
                 }
                 .buttonStyle(.borderedProminent)
@@ -86,7 +94,7 @@ struct RoutesView: View {
         }
     }
 
-    /// What the Find route button does (and a spoken "yes").
+    /// What the Start guidance button does (and a spoken "yes"): opens guidance directly.
     private func findRoute() {
         guard let startID, let destinationID, canSearch else { return }
         awaitingYes = false
@@ -97,7 +105,14 @@ struct RoutesView: View {
                                      recordedVoice: false)
             }
         } else {
-            path.append(RouteRequest(startID: startID, destinationID: destinationID))
+            let request = RouteRequest(startID: startID, destinationID: destinationID)
+            if case .success(let route)? = model.planRoute(request) {
+                // Straight into guidance.
+                guidance = RouteGuidance(route: route)
+            } else {
+                // No route: the result screen explains why.
+                path.append(request)
+            }
         }
     }
 
@@ -136,7 +151,7 @@ struct RoutesView: View {
     }
 
     private func updateListening() {
-        guard let map = model.map, path.isEmpty, outdoorPlan == nil else {
+        guard let map = model.map, path.isEmpty, outdoorPlan == nil, guidance == nil else {
             voice.stop()
             return
         }
@@ -198,7 +213,7 @@ struct RoutesView: View {
         if usesMyLocation {
             return "Finds where you are with GPS and starts spoken directions right away."
         }
-        return "Shows a summary of the route before guidance starts."
+        return "Starts spoken directions right away."
     }
 }
 
