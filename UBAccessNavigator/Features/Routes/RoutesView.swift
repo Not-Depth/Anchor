@@ -174,7 +174,7 @@ struct RoutesView: View {
             }
             guard canSearch else {
                 awaitingYes = false
-                say(["Your starting point and destination are the same. Say where you're going."])
+                say([SpokenPhrases.sayWhereTo])
                 return
             }
             awaitingYes = true

@@ -379,11 +379,24 @@ test('the recorded voice covers the fixed messages and has no stale clips', asyn
       spoken.delete(routeIntro(map, route));
       for (const step of guidanceSteps(route)) spoken.delete(spokenStep(step));
     }
+  // The iPhone's hands-free demo route adds direction cues the web version doesn't say
+  // (UBAccessNavigator/Core/Guidance/HandsFree.swift).
+  for (const cue of [
+    "Once you're out of the classroom, turn left. The railing will be on your right.",
+    "Keep the railing on your right. You'll go through a pair of open doors.",
+    'Keep going straight. The seating area will be on your right.',
+    "Keep going straight down the hallway. I'll tell you when the elevators are on your left.",
+    'The elevators are on your left now. The call button is on the wall between the two elevator doors. Inside, turn around: the floor buttons are to the right of the doors.',
+    'Walk straight out of the elevator to the railing, then turn left. At the end of the hallway, turn left again.',
+    "You're in the side passage. The restrooms are at its end, on your left.",
+    'The restroom is on your left.',
+  ])
+    spoken.delete(cue);
   // What is left must be a fixed message, not a phrase from an old map.
   for (const phrase of spoken)
     assert.match(
       phrase,
-      /^(This is how|Depth readings|Check your floor|Floor change sensed|Camera is on|Stop\. |Person (walking toward|passing on|crossing from)|(Wall|Step|Something on the floor|Obstacle|Person) ahead, |The route is set from$|Say yes to start\.$|Classroom 20[23], Floor 2,$|to Floor 3 restroom\.$)/,
+      /^(This is how|Depth readings|Check your floor|Floor change sensed|Camera is on|Stop\. |Person (walking toward|passing on|crossing from)|(Wall|Step|Something on the floor|Obstacle|Person) ahead, |The route is set from$|Okay\. Say where you're starting from and where you're going\.$|Where are you going\?$|Say yes to start\.$|Classroom 20[23], Floor 2,$|to Floor 3 restroom\.$)/,
       phrase,
     );
 });

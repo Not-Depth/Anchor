@@ -217,5 +217,6 @@ extension SpokenPhrases {
     /// Classrooms 202 and 203 to the Floor 3 restroom.
     static let recordedConfirmations = [
         routeIsSetFrom, "Classroom 202, Floor 2,", "Classroom 203, Floor 2,", "to Floor 3 restroom.", sayYesToStart,
+        sayWhereFromAndTo, sayWhereTo,
     ]
 }
