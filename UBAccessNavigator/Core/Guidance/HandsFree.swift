@@ -31,6 +31,8 @@ struct HandsFreeRoute: Equatable {
     var startID: String
     var destinationID: String
     var legs: [Leg]
+    /// Said with "You have arrived at …", e.g. "The restroom is on your left."
+    var arrivalCue: String? = nil
 
     func leg(for connectionID: String) -> Leg? {
         legs.first { $0.connectionID == connectionID }
@@ -68,38 +70,60 @@ struct HandsFreeRoute: Equatable {
         return HandsFreeRoute(startID: route.start.id, destinationID: route.destination.id, legs: legs, isMeasured: false)
     }
 
+    /// The key a recorded distance is saved under: route and step.
+    static func recordingKey(route: Route, connectionID: String) -> String {
+        "\(route.start.id)>\(route.destination.id)|\(connectionID)"
+    }
+
+    /// The same profile with distances recorded on the iPhone (by `recordingKey`) in place
+    /// of the ones it had.
+    func applying(recorded: [String: Double], for route: Route) -> HandsFreeRoute {
+        var copy = self
+        copy.legs = legs.map { leg in
+            var leg = leg
+            if leg.meters != nil, let meters = recorded[Self.recordingKey(route: route, connectionID: leg.connectionID)], meters > 0.5 {
+                leg.meters = meters
+            }
+            return leg
+        }
+        return copy
+    }
+
     /// Every route measured on site.
     static let all: [HandsFreeRoute] = [classroom203ToRestrooms3]
 
     /// Demo route, Classroom 203 → Floor 3 restroom (Restrooms 307 and 308).
     ///
-    /// Calibrated from a video of the walk (December 3, 2026): the walking pace (about
-    /// 0.95 m/s, from the floor-plan totals and 74 steps a minute) times how long each step
-    /// took, and the sides and turns as seen in the video. From the classroom door:
-    /// turn left (railing on the right), through a pair of open doors after about 9 m,
-    /// past the seating area and the open stairway on the right, to the end of the hallway
-    /// where the elevators are on the left. On Floor 3: straight out to the railing, turn
-    /// left (railing on the right), left again at the end into the side passage, and the
-    /// restrooms are on the left at its end.
+    /// Calibrated from a video of the walk (December 3, 2026): how long each step took at
+    /// the pace in the video (74 steps a minute, about 0.8 m/s), and the sides and turns as
+    /// seen in it. From the classroom door: turn left (railing on the right), through a
+    /// pair of open doors, past the seating area and the open stairway on the right, along
+    /// the hallway until the elevators are on the left. On Floor 3: straight out to the
+    /// railing, turn left (railing on the right), left again at the end into the side
+    /// passage, and the restrooms are on the left at its end.
+    ///
+    /// Distances recorded on the iPhone (Settings › Demo › Record route distances) replace
+    /// these.
     static let classroom203ToRestrooms3 = HandsFreeRoute(
         startID: "room-203",
         destinationID: "restrooms-3",
         legs: [
-            Leg(connectionID: "classroom-203-door", meters: 4, turn: .left,
+            Leg(connectionID: "classroom-203-door", meters: 3, turn: .left,
                 cue: "Once you're out of the classroom, turn left. The railing will be on your right."),
-            Leg(connectionID: "corridor-c202", meters: 8.5,
+            Leg(connectionID: "corridor-c202", meters: 7.2,
                 cue: "Keep the railing on your right. You'll go through a pair of open doors."),
-            Leg(connectionID: "c203-to-c202", meters: 8,
+            Leg(connectionID: "c203-to-c202", meters: 6.8,
                 cue: "Keep going straight. The seating area will be on your right."),
-            Leg(connectionID: "c203-south-hall", meters: 21, turn: .left,
-                cue: "Keep going straight to the end of the hallway. The elevators are on your left at the end."),
+            Leg(connectionID: "c203-south-hall", meters: 18, turn: .left,
+                cue: "Keep going straight down the hallway. I'll tell you when the elevators are on your left."),
             Leg(connectionID: "elevators-2-3", meters: nil,
-                cue: "The call button is on the wall between the two elevators. Inside, turn around: the floor buttons are to the right of the doors."),
-            Leg(connectionID: "c309-north-hall", meters: 14, turn: .left,
+                cue: "The elevators are on your left now. The call button is on the wall between the two elevator doors. Inside, turn around: the floor buttons are to the right of the doors."),
+            Leg(connectionID: "c309-north-hall", meters: 11.6, turn: .left,
                 cue: "Walk straight out of the elevator to the railing, then turn left. At the end of the hallway, turn left again."),
-            Leg(connectionID: "restroom-passage-3", meters: 9, turn: .left,
-                cue: "Walk to the end of the passage. The restrooms are on your left."),
-        ]
+            Leg(connectionID: "restroom-passage-3", meters: 7.6, turn: .left,
+                cue: "You're in the side passage. The restrooms are at its end, on your left."),
+        ],
+        arrivalCue: "The restroom is on your left."
     )
 }
 

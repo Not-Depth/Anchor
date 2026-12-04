@@ -78,6 +78,11 @@ final class AppModel {
                            indoorDestinationID: destinationID, destinationName: place.name)
     }
 
+    /// Guidance for a route, with any distances recorded on this iPhone for its steps.
+    func makeGuidance(for route: Route) -> RouteGuidance {
+        RouteGuidance(route: route, recorded: settings.recordedStepMeters)
+    }
+
     /// Speaks only if the person has spoken directions turned on.
     func speakDirection(_ text: String, recordedVoice: Bool = true) {
         speakDirection([text], recordedVoice: recordedVoice)

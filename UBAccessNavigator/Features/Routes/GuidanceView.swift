@@ -277,7 +277,7 @@ struct GuidanceView: View {
         guard !guidance.isFinished, let goal = step.handsFreeGoal, model.nearby.context == .guidance else { return }
         if handsFreeStep != guidance.currentIndex {
             // Moving on to the next step: what's left of an early-ended step carries over.
-            let carry = handsFreeStep == guidance.currentIndex - 1 ? handsFree.leftover : 0
+            let carry = handsFreeStep == guidance.currentIndex - 1 && !model.settings.recordRouteDistances ? handsFree.leftover : 0
             handsFree.begin(goal, carry: carry)
             handsFreeStep = guidance.currentIndex
             stepStarted = Date()
@@ -292,10 +292,26 @@ struct GuidanceView: View {
             if case .changeFloor = goal, floorSensed { guidance.confirmCurrentStep() }
             return
         }
-        if handsFree.update(position: position, facing: model.nearby.currentSnapshot?.cameraFacing,
-                            floorChangeSensed: floorSensed) {
+        let done = handsFree.update(position: position, facing: model.nearby.currentSnapshot?.cameraFacing,
+                                    floorChangeSensed: floorSensed)
+        // While recording distances, the person taps at each landmark instead.
+        if done, !isRecordingStep {
             guidance.confirmCurrentStep()
         }
+    }
+
+    /// Settings › Demo › Record route distances is on, and this is a walking step.
+    private var isRecordingStep: Bool {
+        guard model.settings.recordRouteDistances, case .walk? = step.handsFreeGoal else { return false }
+        return true
+    }
+
+    /// Saves how far the person walked on this step (when recording distances).
+    private func recordCurrentStep() {
+        guard isRecordingStep, handsFreeStep == guidance.currentIndex,
+              case .travel(let legIndex) = step.kind else { return }
+        let key = HandsFreeRoute.recordingKey(route: guidance.route, connectionID: guidance.route.legs[legIndex].connection.id)
+        model.settings.recordedStepMeters[key] = (handsFree.walked * 10).rounded() / 10
     }
 
     /// How long a step may take before the confirm button comes back: a slow walk
@@ -311,7 +327,9 @@ struct GuidanceView: View {
     private var handsFreeRow: some View {
         if stepIsHandsFree {
             Label {
-                if let remaining = handsFree.remaining, handsFreeStep == guidance.currentIndex {
+                if isRecordingStep, handsFreeStep == guidance.currentIndex {
+                    Text("Recording · \(String(format: "%.1f", handsFree.walked)) m walked. Tap the button at the landmark.")
+                } else if let remaining = handsFree.remaining, handsFreeStep == guidance.currentIndex {
                     Text("Moves on by itself · \(DistanceText.meters(remaining)) to go")
                 } else if step.floorChange != nil {
                     Text("Moves on by itself when you reach the new floor")
@@ -453,7 +471,7 @@ struct GuidanceView: View {
     /// taking far longer than it should.
     @ViewBuilder
     private var primaryButtonIfNeeded: some View {
-        if guidance.isFinished || !stepIsHandsFree || stepOverdue {
+        if guidance.isFinished || !stepIsHandsFree || stepOverdue || isRecordingStep {
             primaryButton
         }
     }
@@ -463,6 +481,7 @@ struct GuidanceView: View {
             if guidance.isFinished {
                 endRoute()
             } else {
+                recordCurrentStep()
                 guidance.confirmCurrentStep()
             }
         } label: {
