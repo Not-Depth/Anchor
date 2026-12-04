@@ -174,8 +174,8 @@ final class HandsFreeTests: XCTestCase {
     func testAStepThatEndsWithATurnWaitsForTheTurn() {
         var tracker = HandsFreeTracker()
         tracker.begin(.walk(meters: 21, turn: .left))
-        let walked = walk(&tracker, from: point(0, 0), degrees: 0, meters: 24)
-        XCTAssertFalse(walked.done, "still walking: the elevators aren't reached until the turn")
+        let walked = walk(&tracker, from: point(0, 0), degrees: 0, meters: 18)
+        XCTAssertFalse(walked.done, "still walking: the elevators aren't reached yet")
         XCTAssertFalse(turn(&tracker, at: walked.at, from: 0, to: 90), "a right turn isn't the turn")
         XCTAssertTrue(turn(&tracker, at: walked.at, from: 90, to: -30), "the left turn ends it")
     }
@@ -194,7 +194,18 @@ final class HandsFreeTests: XCTestCase {
         tracker.begin(.walk(meters: 10, turn: .left))
         let result = walk(&tracker, from: point(0, 0), degrees: 0, meters: 20)
         XCTAssertTrue(result.done)
-        XCTAssertEqual(tracker.walked, 13, accuracy: 0.3)
+        XCTAssertEqual(tracker.walked, 10, accuracy: 0.3, "walking past without turning still moves on, at the full distance")
+    }
+
+    func testAnEarlyEndedStepCarriesOverToTheNext() {
+        var tracker = HandsFreeTracker()
+        tracker.begin(.walk(meters: 10))
+        XCTAssertTrue(walk(&tracker, from: point(0, 0), degrees: 0, meters: 20).done)
+        XCTAssertEqual(tracker.leftover, -1.5, accuracy: 0.3, "ended at 85%: 1.5 m of it still to walk")
+        tracker.begin(.walk(meters: 20, turn: .left), carry: tracker.leftover)
+        XCTAssertEqual(tracker.remaining ?? 0, 21.5, accuracy: 0.3)
+        // Turn-ended and floor steps leave nothing over.
+        XCTAssertEqual(tracker.leftover, 0)
     }
 
     // MARK: The walk in the video
@@ -207,8 +218,8 @@ final class HandsFreeTests: XCTestCase {
         var log: [String] = []
         var p = point(0, 0)
 
-        func begin() { tracker.begin(guidance.current.handsFreeGoal) }
-        func advance(_ label: String) { log.append(label); guidance.confirmCurrentStep(); begin() }
+        func begin(carry: Double = 0) { tracker.begin(guidance.current.handsFreeGoal, carry: carry) }
+        func advance(_ label: String) { log.append(label); let carry = tracker.leftover; guidance.confirmCurrentStep(); begin(carry: carry) }
         begin()
 
         // Out of the classroom door (about 3 m), then left with the railing on the right.
@@ -225,8 +236,8 @@ final class HandsFreeTests: XCTestCase {
             XCTAssertTrue(r.done)
             advance("straight step ends after \(Int(walkedSoFar)) m")
         }
-        r = walk(&tracker, from: p, degrees: heading, meters: 38 - walkedSoFar); p = r.at
-        XCTAssertFalse(r.done, "the hallway step waits for the turn to the elevators")
+        r = walk(&tracker, from: p, degrees: heading, meters: 37 - walkedSoFar); p = r.at
+        XCTAssertFalse(r.done, "the hallway step lasts to the elevators")
         XCTAssertTrue(turn(&tracker, at: p, from: 0, to: -90)); advance("turned left to the elevators")
         heading = -90
 

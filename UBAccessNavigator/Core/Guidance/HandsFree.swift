@@ -123,14 +123,17 @@ struct HandsFreeTracker {
     /// ARKit's backup for the barometer: the phone rising or dropping this much per floor.
     static let floorHeight: Float = 3.0
     /// A step that ends with a turn ends when the person turns at least this much…
-    static let turnAngle: Float = 60 * .pi / 180
-    /// …within this many updates (3 seconds at four updates a second)…
-    static let turnWindow = 12
+    static let turnAngle: Float = 45 * .pi / 180
+    /// …within this many updates (4 seconds at four updates a second)…
+    static let turnWindow = 16
     /// …after walking at least this share of the step (so a turn at the start of the step,
     /// such as stepping out of the elevator, doesn't count)…
     static let turnAfterShare = 0.5
-    /// …or, if they never make the turn, after this share of the distance.
-    static let turnFallbackShare = 1.3
+    /// …or, if they don't turn (walking past, or the turn isn't picked up), once they've
+    /// walked the whole distance.
+    static let turnFallbackShare = 1.0
+    /// At most this much of an early-ended step carries over to the next one.
+    static let maximumCarry = 3.0
 
     private(set) var goal: Goal?
     /// Meters walked on this step so far.
@@ -141,12 +144,24 @@ struct HandsFreeTracker {
     private var facings: [FloorVector] = []
 
     /// Starts measuring a new step.
-    mutating func begin(_ goal: Goal?) {
+    ///
+    /// - Parameter carry: meters already walked toward it, negative if the last step ended
+    ///   early. A straight step ends at 85% of its distance, so the rest of it still has to
+    ///   be walked before the next step's distance starts counting: without this, every
+    ///   early announcement would push the end of the following steps further away.
+    mutating func begin(_ goal: Goal?, carry: Double = 0) {
         self.goal = goal
-        walked = 0
+        walked = max(-Self.maximumCarry, min(carry, Self.maximumCarry))
         anchor = nil
         startHeight = nil
         facings = []
+    }
+
+    /// What carries over to the next step when this one is done: the part of a straight
+    /// step not yet walked (negative), or nothing.
+    var leftover: Double {
+        guard case .walk(let meters, nil)? = goal else { return 0 }
+        return min(0, walked - meters)
     }
 
     /// Meters left on a walking step, or nil.
