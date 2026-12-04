@@ -36,16 +36,6 @@ struct GuidanceView: View {
     /// route has a clip, otherwise the iPhone voice throughout.
     private var recordedVoice: Bool { model.routeHasRecordedVoice(guidance.route) }
 
-    /// A short reminder of where the route's data comes from, unless it was verified on site.
-    private var dataLabel: String? {
-        if guidance.route.usesSimulatedData { return "Fictional demo route" }
-        switch guidance.route.mapDataStatus {
-        case .floorPlanUnverified: return "Route drafted from floor plans"
-        case .surveyedUnverified: return "Route not yet verified on site"
-        case .fictionalDemo, .surveyedVerified: return nil
-        }
-    }
-
     var body: some View {
         // One container, so switching layouts when the camera starts doesn't restart the
         // tasks below (modifiers on a Group would apply to each layout separately).
@@ -207,11 +197,6 @@ struct GuidanceView: View {
     /// The current step and the buttons, over the bottom of the camera image.
     private var stepCard: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if let label = dataLabel {
-                Label(label, systemImage: "exclamationmark.triangle.fill")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.secondary)
-            }
             // Long steps scroll inside the card instead of pushing the buttons off screen.
             ScrollView {
                 currentStepSection
@@ -232,15 +217,6 @@ struct GuidanceView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    if let label = dataLabel {
-                        // Orange is used only for the icon; orange text would fail contrast.
-                        Label {
-                            Text(label)
-                        } icon: {
-                            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-                        }
-                        .font(.subheadline.weight(.semibold))
-                    }
                     if model.settings.cameraDuringRoutes, model.nearby.context == .guidance,
                        case .permissionDenied = model.nearby.state {
                         Label("Camera off: allow camera access for Anchor in the Settings app to get obstacle warnings.",
