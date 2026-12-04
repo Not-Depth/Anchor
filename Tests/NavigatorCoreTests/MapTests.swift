@@ -36,7 +36,7 @@ final class MapTests: XCTestCase {
         for floor in map.floors {
             let here = map.landmarks.filter { $0.floorID == floor.id }
             XCTAssertTrue(here.contains { $0.kind == .elevatorLobby }, "\(floor.name) elevators")
-            XCTAssertTrue(here.contains { $0.name.hasPrefix("Restrooms") }, "\(floor.name) restrooms")
+            XCTAssertTrue(here.contains { $0.name.lowercased().contains("restroom") }, "\(floor.name) restrooms")
             XCTAssertGreaterThanOrEqual(here.filter { $0.kind == .stairLanding }.count, 3, "\(floor.name) stairs")
         }
         XCTAssertEqual(map.landmarks.filter { $0.kind == .entrance }.count, 2)

@@ -2,6 +2,10 @@ import SwiftUI
 
 /// Routes tab: choose where you're going. By default the start is your GPS position
 /// (outside Davis Hall); indoors, you choose the landmark you're at instead.
+///
+/// Or say it: the microphone listens as soon as the tab shows ("From Classroom 203 to
+/// Floor 3 restroom"). Anchor reads the trip back ("The route is set from … Say yes to
+/// start.") and a "yes" does what the Find route button does.
 struct RoutesView: View {
     /// The "Starting point" choice that means "use GPS".
     static let myLocationID = "my-location"
@@ -12,6 +16,9 @@ struct RoutesView: View {
     @State private var destinationID: String?
     @State private var path: [RouteRequest] = []
     @State private var outdoorPlan: OutdoorPlan?
+    @State private var voice = VoiceCommandService()
+    /// Anchor has read the trip back and is waiting for "yes".
+    @State private var awaitingYes = false
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -35,12 +42,20 @@ struct RoutesView: View {
                     .environment(model)
             }
         }
+        // Listen only while this screen is the one showing.
+        .onAppear { updateListening() }
+        .onDisappear { voice.stop() }
+        .onChange(of: path) { updateListening() }
+        .onChange(of: outdoorPlan) { updateListening() }
+        .onChange(of: model.map != nil) { updateListening() }
     }
 
     private var usesMyLocation: Bool { startID == Self.myLocationID }
 
     private func form(for map: CampusMap) -> some View {
         Form {
+            voiceSection
+
             Section {
                 LandmarkPicker(title: "Starting point", map: map,
                                landmarks: map.startLandmarks, selection: $startID,
@@ -59,16 +74,7 @@ struct RoutesView: View {
 
             Section {
                 Button {
-                    guard let startID, let destinationID else { return }
-                    if usesMyLocation {
-                        outdoorPlan = model.outdoorPlan(to: destinationID)
-                        if outdoorPlan == nil {
-                            model.speakDirection("Anchor can't guide you there from outside yet. Choose your starting point instead.",
-                                                 recordedVoice: false)
-                        }
-                    } else {
-                        path.append(RouteRequest(startID: startID, destinationID: destinationID))
-                    }
+                    findRoute()
                 } label: {
                     Text(usesMyLocation ? "Start guidance" : "Find route")
                         .frame(maxWidth: .infinity, minHeight: 44)
@@ -77,6 +83,103 @@ struct RoutesView: View {
                 .disabled(!canSearch)
                 .accessibilityHint(searchHint)
             }
+        }
+    }
+
+    /// What the Find route button does (and a spoken "yes").
+    private func findRoute() {
+        guard let startID, let destinationID, canSearch else { return }
+        awaitingYes = false
+        if usesMyLocation {
+            outdoorPlan = model.outdoorPlan(to: destinationID)
+            if outdoorPlan == nil {
+                model.speakDirection("Anchor can't guide you there from outside yet. Choose your starting point instead.",
+                                     recordedVoice: false)
+            }
+        } else {
+            path.append(RouteRequest(startID: startID, destinationID: destinationID))
+        }
+    }
+
+    // MARK: Voice
+
+    @ViewBuilder
+    private var voiceSection: some View {
+        Section {
+            switch voice.status {
+            case .listening, .paused, .askingPermission, .off:
+                Label {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(voice.status == .paused ? "Speaking…" : "Listening")
+                            .font(.headline)
+                        if !voice.hearing.isEmpty {
+                            Text("“\(voice.hearing)”")
+                        } else if awaitingYes {
+                            Text("Say yes to start, or no to change the trip.")
+                        } else {
+                            Text("Say where you are and where you're going, for example “From Classroom 203 to Floor 3 restroom.”")
+                        }
+                    }
+                } icon: {
+                    Image(systemName: voice.status == .listening ? "mic.fill" : "mic")
+                        .foregroundStyle(voice.status == .listening ? Color.red : Color.secondary)
+                        .symbolEffect(.pulse, isActive: voice.status == .listening)
+                }
+                .accessibilityElement(children: .combine)
+            case .denied:
+                Label("To choose by voice, allow Microphone and Speech Recognition for Anchor in the Settings app.",
+                      systemImage: "mic.slash")
+            case .unavailable:
+                Label("Speech recognition isn't available right now. Choose below instead.", systemImage: "mic.slash")
+            }
+        }
+    }
+
+    private func updateListening() {
+        guard let map = model.map, path.isEmpty, outdoorPlan == nil else {
+            voice.stop()
+            return
+        }
+        let names = (map.startLandmarks + map.destinationLandmarks).map(\.name)
+        voice.contextualStrings = Array(Set(names)) + ["Floor 3 restroom", "from", "to", "yes", "no", "restroom", "classroom"]
+        voice.onSentence = { sentence in handle(sentence, in: map) }
+        voice.start()
+    }
+
+    private func handle(_ sentence: String, in map: CampusMap) {
+        let parser = VoiceRouteParser(map: map)
+        switch parser.command(from: sentence) {
+        case .route(let start, let destination):
+            if let start { startID = start }
+            if let destination { destinationID = destination }
+            guard let destinationID else {
+                awaitingYes = false
+                say([SpokenPhrases.sayWhereTo])
+                return
+            }
+            guard canSearch else {
+                awaitingYes = false
+                say(["Your starting point and destination are the same. Say where you're going."])
+                return
+            }
+            awaitingYes = true
+            say(parser.confirmation(startID: usesMyLocation ? nil : startID, destinationID: destinationID))
+        case .yes where awaitingYes:
+            findRoute()
+        case .no where awaitingYes:
+            awaitingYes = false
+            say([SpokenPhrases.sayWhereFromAndTo])
+        default:
+            break  // Not something to act on; keep listening.
+        }
+    }
+
+    /// Speaks without the microphone hearing it, then listens again.
+    private func say(_ phrases: [String]) {
+        voice.pause()
+        Task {
+            await model.speech.speakAndWait(phrases)
+            voice.resume()
         }
     }
 

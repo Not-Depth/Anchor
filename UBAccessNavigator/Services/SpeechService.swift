@@ -33,8 +33,12 @@ final class SpeechService: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerD
     private let settings: AppSettings
     private let clips: VoiceClipLibrary?
     private let synthesizer = AVSpeechSynthesizer()
-    /// One serial queue, so activate and deactivate always run in the order requested.
-    private let audioQueue = DispatchQueue(label: "Anchor.audioSession", qos: .userInitiated)
+    /// One serial queue for every audio session change in the app (speech here, the
+    /// microphone in VoiceCommandService), so they always run in the order requested.
+    static let audioQueue = DispatchQueue(label: "Anchor.audioSession", qos: .userInitiated)
+    private var audioQueue: DispatchQueue { Self.audioQueue }
+    /// Callers waiting for the current message to finish (`speakAndWait`).
+    private var idleWaiters: [CheckedContinuation<Void, Never>] = []
     private var sessionState: SessionState = .inactive
     /// Message waiting for the audio session to finish activating. Only the latest is kept.
     private var pending: Message?
@@ -98,6 +102,27 @@ final class SpeechService: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerD
         pending = nil
         stopPlayback()
         deactivateAudioSessionIfIdle()
+        resumeIdleWaiters()
+    }
+
+    /// Speaks, then returns once the message has finished (or was replaced or stopped).
+    /// With VoiceOver on, the announcement can't be followed, so it waits roughly as long as
+    /// the message takes to say.
+    func speakAndWait(_ phrases: [String], recordedVoice: Bool = true) async {
+        speak(phrases, recordedVoice: recordedVoice)
+        if UIAccessibility.isVoiceOverRunning {
+            let characters = phrases.joined(separator: " ").count
+            try? await Task.sleep(for: .milliseconds(800 + characters * 65))
+            return
+        }
+        guard isSpeaking || pending != nil || sessionState == .activating else { return }
+        await withCheckedContinuation { idleWaiters.append($0) }
+    }
+
+    private func resumeIdleWaiters() {
+        let waiters = idleWaiters
+        idleWaiters = []
+        waiters.forEach { $0.resume() }
     }
 
     // MARK: Playback
@@ -171,11 +196,15 @@ final class SpeechService: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerD
     }
 
     private func deactivateAudioSessionIfIdle() {
-        guard sessionState == .active, pending == nil, !isSpeaking else { return }
-        sessionState = .inactive
-        audioQueue.async {
-            SpeechService.deactivateAudioSession()
+        guard pending == nil, !isSpeaking else { return }
+        if sessionState == .active {
+            sessionState = .inactive
+            audioQueue.async {
+                SpeechService.deactivateAudioSession()
+            }
         }
+        // After the deactivation is queued, so whoever waited can safely set up the session.
+        if sessionState != .activating { resumeIdleWaiters() }
     }
 
     // MARK: Audio session work (runs on audioQueue, never on the main thread)

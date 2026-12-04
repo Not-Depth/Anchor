@@ -71,7 +71,7 @@ struct HandsFreeRoute: Equatable {
     /// Every route measured on site.
     static let all: [HandsFreeRoute] = [classroom203ToRestrooms3]
 
-    /// Demo route, Classroom 203 → Restrooms 307 and 308.
+    /// Demo route, Classroom 203 → Floor 3 restroom (Restrooms 307 and 308).
     ///
     /// Calibrated from a video of the walk (December 3, 2026): the walking pace (about
     /// 0.95 m/s, from the floor-plan totals and 74 steps a minute) times how long each step

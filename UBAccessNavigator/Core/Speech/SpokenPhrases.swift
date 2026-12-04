@@ -64,6 +64,7 @@ public enum SpokenPhrases {
             phrases.insert(proximityWarning(atMeters: distance))
         }
         phrases.formUnion(allPathWarnings())
+        phrases.formUnion(recordedConfirmations)
         return phrases.sorted()
     }
 

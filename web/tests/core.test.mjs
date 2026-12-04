@@ -383,7 +383,7 @@ test('the recorded voice covers the fixed messages and has no stale clips', asyn
   for (const phrase of spoken)
     assert.match(
       phrase,
-      /^(This is how|Depth readings|Check your floor|Floor change sensed|Camera is on|Stop\. |Person (walking toward|passing on|crossing from)|(Wall|Step|Something on the floor|Obstacle|Person) ahead, )/,
+      /^(This is how|Depth readings|Check your floor|Floor change sensed|Camera is on|Stop\. |Person (walking toward|passing on|crossing from)|(Wall|Step|Something on the floor|Obstacle|Person) ahead, |The route is set from$|Say yes to start\.$|Classroom 20[23], Floor 2,$|to Floor 3 restroom\.$)/,
       phrase,
     );
 });
