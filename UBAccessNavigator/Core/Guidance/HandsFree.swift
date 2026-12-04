@@ -137,7 +137,7 @@ struct HandsFreeRoute: Equatable {
                 cue: "Keep the railing on your right. You'll go through a pair of open doors."),
             Leg(connectionID: "c203-to-c202", meters: 6.8,
                 cue: "Keep going straight. The seating area will be on your right."),
-            Leg(connectionID: "c203-south-hall", meters: 15, turn: .left,
+            Leg(connectionID: "c203-south-hall", meters: 12, turn: .left,
                 cue: "Keep going straight down the hallway. I'll tell you when the elevators are on your left."),
             Leg(connectionID: "elevators-2-3", meters: nil,
                 cue: "The elevators are on your left now. The call button is on the wall between the two elevator doors. Inside, turn around: the floor buttons are to the right of the doors."),
@@ -210,6 +210,20 @@ struct HandsFreeTracker {
         anchor = nil
         startHeight = nil
         facings = []
+    }
+
+    /// Never learn a distance shorter than this share of the current one, so a glance to
+    /// the side early on can't shrink a step much.
+    static let learnShare = 0.6
+
+    /// When a step that ends with a turn has just ended because the person made the turn
+    /// (rather than at the full distance), how far they walked to it: the real distance to
+    /// that turn, worth remembering so next time the step ends there even if they walk
+    /// straight on. Nil otherwise.
+    var learnedDistance: Double? {
+        guard case .walk(let meters, let turn?)? = goal, turn == .left || turn == .right,
+              walked < meters * Self.turnFallbackShare, walked >= meters * Self.learnShare else { return nil }
+        return (walked * 10).rounded() / 10
     }
 
     /// What carries over to the next step when this one is done: the part of a straight

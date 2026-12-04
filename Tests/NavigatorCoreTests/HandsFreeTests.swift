@@ -227,16 +227,16 @@ final class HandsFreeTests: XCTestCase {
         XCTAssertFalse(r.done)
         XCTAssertTrue(turn(&tracker, at: p, from: 90, to: 0)); advance("out of the classroom")
 
-        // Straight down the corridor and hallway to the elevators (about 29 m), with three steps.
+        // Straight down the corridor and hallway to the elevators (about 26 m), with three steps.
         var heading: Float = 0
         var walkedSoFar: Float = 0
         while guidance.current.handsFreeGoal.map({ if case .walk(_, nil) = $0 { true } else { false } }) == true {
-            r = walk(&tracker, from: p, degrees: heading, meters: 29 - walkedSoFar)
+            r = walk(&tracker, from: p, degrees: heading, meters: 26 - walkedSoFar)
             walkedSoFar += (r.at.flat - p.flat).length; p = r.at
             XCTAssertTrue(r.done)
             advance("straight step ends after \(Int(walkedSoFar)) m")
         }
-        r = walk(&tracker, from: p, degrees: heading, meters: 28.5 - walkedSoFar); p = r.at
+        r = walk(&tracker, from: p, degrees: heading, meters: 25.5 - walkedSoFar); p = r.at
         XCTAssertFalse(r.done, "the hallway step lasts to the elevators")
         XCTAssertTrue(turn(&tracker, at: p, from: 0, to: -90)); advance("turned left to the elevators")
         heading = -90
@@ -281,7 +281,7 @@ final class HandsFreeTests: XCTestCase {
         let elevator = try XCTUnwrap(RouteGuidance(route: route, recorded: [key: 0]).steps.first { $0.floorChange != nil })
         XCTAssertNotNil(elevator.handsFreeGoal)
         XCTAssertEqual(RouteGuidance(route: route, recorded: [key: 0]).steps.first { $0.directionCue == hallway.directionCue }?.handsFreeGoal,
-                       .walk(meters: 15, turn: .left))
+                       .walk(meters: 12, turn: .left))
     }
 
     func testTheElevatorsAreAnnouncedWhenYouReachThem() throws {
@@ -310,5 +310,32 @@ final class HandsFreeTests: XCTestCase {
         XCTAssertEqual(key, "room-203>restrooms-3|c309-north-hall#1")
         let recorded = RouteGuidance(route: route, recorded: [key: 12.5]).steps.filter { $0.partIndex != nil }
         XCTAssertEqual(recorded.map(\.handsFreeGoal), [.walk(meters: 3, turn: .left), .walk(meters: 12.5, turn: .left)])
+    }
+
+    // MARK: Learning where the turn is
+
+    func testTurningTowardTheElevatorsTeachesTheRealDistance() {
+        var tracker = HandsFreeTracker()
+        tracker.begin(.walk(meters: 12, turn: .left))
+        let walked = walk(&tracker, from: point(0, 0), degrees: 0, meters: 9)
+        XCTAssertFalse(walked.done)
+        XCTAssertTrue(turn(&tracker, at: walked.at, from: 0, to: -90), "pointing the camera at the elevators")
+        XCTAssertEqual(tracker.learnedDistance ?? 0, 9, accuracy: 0.5, "next time the step ends at 9 m, turning or not")
+    }
+
+    func testNothingIsLearnedFromWalkingPastOrFromAnEarlyGlance() {
+        var tracker = HandsFreeTracker()
+        tracker.begin(.walk(meters: 12, turn: .left))
+        XCTAssertTrue(walk(&tracker, from: point(0, 0), degrees: 0, meters: 20).done)
+        XCTAssertNil(tracker.learnedDistance, "ended at the full distance: nothing new learned")
+
+        tracker.begin(.walk(meters: 12, turn: .left))
+        let early = walk(&tracker, from: point(0, 0), degrees: 0, meters: 6.5)
+        XCTAssertTrue(turn(&tracker, at: early.at, from: 0, to: -90))
+        XCTAssertNil(tracker.learnedDistance, "under 60% of the step: a glance, not the elevators")
+
+        tracker.begin(.walk(meters: 7.2))
+        XCTAssertTrue(walk(&tracker, from: point(0, 0), degrees: 0, meters: 10).done)
+        XCTAssertNil(tracker.learnedDistance, "straight steps don't learn")
     }
 }
