@@ -269,7 +269,15 @@ Map `dataStatus` values: `fictional_demo`, `floor_plan_unverified` (the current 
 
 **Please test on the device:** VoiceOver on, the largest accessibility text size, Bold Text, and Reduce Motion.
 
-### Hands-free route (Classroom 203 → Restrooms 307 and 308)
+### Choosing a route by voice
+
+On the Routes tab the microphone listens as soon as the tab shows; there's nothing to turn on. Say where you are and where you're going ("From Classroom 203 to Floor 3 restroom", "I'm at room 202, take me to the restroom on the third floor", or just "Floor 3 restroom" to start from your GPS position). Anchor reads the trip back, "The route is set from Classroom 203, Floor 2, to Floor 3 restroom. Say yes to start.", and "yes" does what Find route does ("no" starts over). The microphone pauses while Anchor speaks, so it never hears itself.
+
+- Recognition runs on the iPhone when it supports it (`Services/VoiceCommandService.swift`); the matching of place names is plain Swift and tested (`Core/Speech/VoiceRouteCommand.swift`). Room numbers count most, then words like "restroom" or "entrance", then the floor. A vague "the restroom" (one on every floor) isn't guessed.
+- The confirmation for Classroom 202 or 203 → Floor 3 restroom is recorded in the Anchor voice; other trips are read in the iPhone voice.
+- Needs Microphone and Speech Recognition permission (asked the first time).
+
+### Hands-free route (Classroom 203 → Floor 3 restroom)
 
 This route moves to the next step by itself; nothing needs confirming. The obstacle camera's motion tracking (ARKit) measures how far you've walked and which way the phone points:
 

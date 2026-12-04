@@ -440,7 +440,7 @@
     },
     {
       "id": "restrooms-3",
-      "name": "Restrooms 307 and 308",
+      "name": "Floor 3 restroom",
       "floorID": "f3",
       "kind": "room",
       "arrivalCue": "Two restroom doors, 307 and 308, a few steps apart along the passage wall.",

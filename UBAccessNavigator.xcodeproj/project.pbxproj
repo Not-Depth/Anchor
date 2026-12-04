@@ -256,7 +256,9 @@
 				INFOPLIST_KEY_CFBundleDisplayName = Anchor;
 				INFOPLIST_KEY_NSCameraUsageDescription = "The Nearby tab uses the camera and LiDAR scanner to estimate how far away surfaces are. Camera images stay on your iPhone.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Anchor uses your location to guide you to your destination without you having to say where you are.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Anchor listens on the Routes tab so you can say where you are and where you're going.";
 				INFOPLIST_KEY_NSMotionUsageDescription = "Anchor uses the barometer to notice when you go up or down a floor during a route. It measures air pressure only, not your location, and nothing leaves your iPhone.";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Anchor turns what you say into text to choose your route. When your iPhone supports it, this happens on the iPhone.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -286,7 +288,9 @@
 				INFOPLIST_KEY_CFBundleDisplayName = Anchor;
 				INFOPLIST_KEY_NSCameraUsageDescription = "The Nearby tab uses the camera and LiDAR scanner to estimate how far away surfaces are. Camera images stay on your iPhone.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Anchor uses your location to guide you to your destination without you having to say where you are.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Anchor listens on the Routes tab so you can say where you are and where you're going.";
 				INFOPLIST_KEY_NSMotionUsageDescription = "Anchor uses the barometer to notice when you go up or down a floor during a route. It measures air pressure only, not your location, and nothing leaves your iPhone.";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Anchor turns what you say into text to choose your route. When your iPhone supports it, this happens on the iPhone.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
