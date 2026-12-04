@@ -42,10 +42,6 @@ struct RoutesView: View {
     private func form(for map: CampusMap) -> some View {
         Form {
             Section {
-                DemoDataBanner(map: map)
-            }
-
-            Section {
                 LandmarkPicker(title: "Starting point", map: map,
                                landmarks: map.startLandmarks, selection: $startID,
                                myLocationID: Self.myLocationID)
