@@ -276,7 +276,9 @@ struct GuidanceView: View {
     private func checkHandsFreeProgress() {
         guard !guidance.isFinished, let goal = step.handsFreeGoal, model.nearby.context == .guidance else { return }
         if handsFreeStep != guidance.currentIndex {
-            handsFree.begin(goal)
+            // Moving on to the next step: what's left of an early-ended step carries over.
+            let carry = handsFreeStep == guidance.currentIndex - 1 ? handsFree.leftover : 0
+            handsFree.begin(goal, carry: carry)
             handsFreeStep = guidance.currentIndex
             stepStarted = Date()
             stepOverdue = false
