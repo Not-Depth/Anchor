@@ -310,7 +310,8 @@ struct GuidanceView: View {
     private func recordCurrentStep() {
         guard isRecordingStep, handsFreeStep == guidance.currentIndex,
               case .travel(let legIndex) = step.kind else { return }
-        let key = HandsFreeRoute.recordingKey(route: guidance.route, connectionID: guidance.route.legs[legIndex].connection.id)
+        let key = HandsFreeRoute.recordingKey(route: guidance.route, connectionID: guidance.route.legs[legIndex].connection.id,
+                                              part: step.partIndex)
         model.settings.recordedStepMeters[key] = (handsFree.walked * 10).rounded() / 10
     }
 

@@ -443,7 +443,7 @@
       "name": "Floor 3 restroom",
       "floorID": "f3",
       "kind": "room",
-      "arrivalCue": "Two restroom doors, 307 and 308, a few steps apart along the passage wall.",
+      "arrivalCue": "An alcove with water fountains, the men's room on its left and the women's room on its right.",
       "canStartHere": true,
       "isDestination": true,
       "schematic": {

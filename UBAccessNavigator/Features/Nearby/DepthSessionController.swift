@@ -215,7 +215,9 @@ final class DepthFrameDelegate: NSObject, ARSessionDelegate {
             return
         }
         let people = Self.personBoxes(for: lastSkeletons, info: snapshot.peopleInView, frame: frame, viewport: viewport)
-        let things = Self.screenBoxes(for: snapshot.objects.filter { $0.kind != .person }, camera: frame.camera,
+        // No boxes on walls: they fill the screen without telling anyone much. Walls are
+        // still warned about when they're in the path.
+        let things = Self.screenBoxes(for: snapshot.objects.filter { $0.kind != .person && $0.kind != .wall }, camera: frame.camera,
                                       pose: depthFrame.pose, viewport: viewport)
         onBoxes(BoxLayout.removingOverlapsWithPeople(people + things))
     }
