@@ -17,6 +17,10 @@ struct GuidanceView: View {
     @State private var handsFree = HandsFreeTracker()
     /// The step `handsFree` is measuring.
     @State private var handsFreeStep = -1
+    /// When the current step started, and whether it has taken so long that the confirm
+    /// button should come back as a way out (tracking lost, a missed elevator…).
+    @State private var stepStarted = Date()
+    @State private var stepOverdue = false
     @State private var confirmingEnd = false
     /// The last floor check result spoken for the current step, so each result is said once.
     @State private var announcedFloorCheck: FloorCheck?
@@ -216,9 +220,7 @@ struct GuidanceView: View {
             .frame(maxHeight: 240)
             .fixedSize(horizontal: false, vertical: true)
 
-            primaryButton
-            HStack(spacing: 12) { secondaryButtons }
-                .buttonStyle(.bordered)
+            primaryButtonIfNeeded
         }
         .padding(16)
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 24))
@@ -247,8 +249,7 @@ struct GuidanceView: View {
                             .foregroundStyle(.secondary)
                     }
                     currentStepSection
-                    primaryButton
-                    secondaryControls
+                    primaryButtonIfNeeded
                     previewSection
                 }
                 .padding()
@@ -277,6 +278,11 @@ struct GuidanceView: View {
         if handsFreeStep != guidance.currentIndex {
             handsFree.begin(goal)
             handsFreeStep = guidance.currentIndex
+            stepStarted = Date()
+            stepOverdue = false
+        }
+        if !stepOverdue, Date().timeIntervalSince(stepStarted) > overdueAfter(goal) {
+            stepOverdue = true
         }
         let floorSensed = floorCheck == .matches
         // Camera tracking can drop out in an elevator; the barometer alone is enough there.
@@ -287,6 +293,15 @@ struct GuidanceView: View {
         if handsFree.update(position: position, facing: model.nearby.currentSnapshot?.cameraFacing,
                             floorChangeSensed: floorSensed) {
             guidance.confirmCurrentStep()
+        }
+    }
+
+    /// How long a step may take before the confirm button comes back: a slow walk
+    /// (0.5 m/s) plus half a minute, or two minutes for an elevator.
+    private func overdueAfter(_ goal: HandsFreeTracker.Goal) -> TimeInterval {
+        switch goal {
+        case .walk(let meters, _): meters / 0.5 + 30
+        case .changeFloor: 120
         }
     }
 
@@ -431,6 +446,16 @@ struct GuidanceView: View {
         }
     }
 
+    /// Steps confirm themselves (see `HandsFreeRoute`), so the button only shows at the
+    /// end ("Finish"), when a step can't move on by itself (camera off), or when a step is
+    /// taking far longer than it should.
+    @ViewBuilder
+    private var primaryButtonIfNeeded: some View {
+        if guidance.isFinished || !stepIsHandsFree || stepOverdue {
+            primaryButton
+        }
+    }
+
     private var primaryButton: some View {
         Button {
             if guidance.isFinished {
@@ -445,36 +470,6 @@ struct GuidanceView: View {
         }
         .buttonStyle(.borderedProminent)
         .accessibilityHint(guidance.isFinished ? "Closes guidance." : "Moves to the next step.")
-    }
-
-    private var secondaryControls: some View {
-        // Stacks vertically at large text sizes so labels never truncate.
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 12) { secondaryButtons }
-            VStack(spacing: 12) { secondaryButtons }
-        }
-        .buttonStyle(.bordered)
-    }
-
-    @ViewBuilder
-    private var secondaryButtons: some View {
-        Button {
-            guidance.goBack()
-        } label: {
-            Label("Previous step", systemImage: "chevron.backward")
-                .frame(maxWidth: .infinity, minHeight: 44)
-        }
-        .disabled(!guidance.canGoBack)
-
-        if model.settings.spokenDirections {
-            Button {
-                model.speech.speak(step.spokenPhrases, recordedVoice: recordedVoice)
-            } label: {
-                Label("Repeat", systemImage: "arrow.counterclockwise")
-                    .frame(maxWidth: .infinity, minHeight: 44)
-            }
-            .accessibilityHint("Speaks the current instruction again.")
-        }
     }
 
     private var previewSection: some View {

@@ -6,7 +6,7 @@ final class GuidanceTests: XCTestCase {
     private func sampleGuidance() throws -> RouteGuidance {
         let planner = RoutePlanner(map: try TestSupport.campusMap())
         let route = try XCTUnwrap(planner.route(from: "north-entrance", to: "room-301").successValue)
-        return RouteGuidance(route: route)
+        return RouteGuidance(route: route, automatic: false)
     }
 
     func testStartsByConfirmingStartingPoint() throws {

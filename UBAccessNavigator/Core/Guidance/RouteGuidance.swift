@@ -62,9 +62,12 @@ struct RouteGuidance: Equatable {
     let handsFree: HandsFreeRoute?
     private(set) var currentIndex: Int = 0
 
-    init(route: Route) {
+    /// - Parameter automatic: steps move on by themselves (every route, with distances
+    ///   from the map when it hasn't been measured on site). False for the classic flow,
+    ///   where the person confirms every landmark, including the start.
+    init(route: Route, automatic: Bool = true) {
         self.route = route
-        let handsFree = HandsFreeRoute.profile(for: route)
+        let handsFree = automatic ? HandsFreeRoute.profile(for: route) : nil
         self.handsFree = handsFree
         self.steps = Self.makeSteps(for: route, handsFree: handsFree)
         // Hands-free routes start walking right away: guidance opens where the route starts.

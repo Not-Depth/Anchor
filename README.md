@@ -279,7 +279,9 @@ This route moves to the next step by itself; nothing needs confirming. The obsta
 
 Each step also gets a direction cue, spoken before the instruction ("Once you're out of the classroom, turn left. The railing will be on your right."). Distances and cues were calibrated from a video of the walk on December 3, 2026 (pace about 0.95 m/s). They live in `Core/Guidance/HandsFree.swift`. A test replays the walk from the video and checks every step moves on by itself at the right place. "I've reached …" still works if a step moves on too early or too late. Needs the obstacle camera on (Settings) and an iPhone with LiDAR; otherwise the route works the usual way. The cues aren't recorded in the Anchor voice yet, so this route uses the iPhone voice.
 
-During any route with the camera on, the camera fills the screen as in Nearby, with the step and buttons on top.
+**Every other route moves on by itself too**, using the map's lengths (from the floor plans, so less exact than the measured demo route) and the barometer for floor changes. There are no Repeat, Previous step or confirm buttons. The confirm button comes back only when a step can't move on by itself: the camera is off, or the step is taking far longer than it should (a slow walk at 0.5 m/s plus 30 s, or 2 minutes for an elevator). "Finish" appears on arrival.
+
+During any route with the camera on, the camera fills the screen as in Nearby, with the step on top.
 
 ### Floor changes (barometer)
 

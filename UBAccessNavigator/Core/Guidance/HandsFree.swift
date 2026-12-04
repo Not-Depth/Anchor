@@ -36,15 +36,39 @@ struct HandsFreeRoute: Equatable {
         legs.first { $0.connectionID == connectionID }
     }
 
-    /// The hands-free profile for a route, if it has one and its steps still match the map.
+    /// Whether the distances were measured on site (true) or taken from the map (false).
+    var isMeasured = true
+
+    /// The hands-free profile for a route: the measured one if it has one and its steps
+    /// still match the map, otherwise one estimated from the map (`estimated(for:)`).
     static func profile(for route: Route) -> HandsFreeRoute? {
+        measured(for: route) ?? estimated(for: route)
+    }
+
+    /// The profile measured on site for this route, if there is one.
+    static func measured(for route: Route) -> HandsFreeRoute? {
         all.first {
             $0.startID == route.start.id && $0.destinationID == route.destination.id
                 && $0.legs.map(\.connectionID) == route.legs.map(\.connection.id)
         }
     }
 
-    /// Every route with a hands-free profile.
+    /// Meters assumed for a step whose length the map doesn't give.
+    static let unknownLength = 8.0
+
+    /// A profile from the map alone, so every route moves on by itself: each walking step
+    /// uses the map's length (from the floor plans, so less exact than a measured route),
+    /// and a step that changes floor ends with the floor change. No direction cues.
+    static func estimated(for route: Route) -> HandsFreeRoute? {
+        guard !route.legs.isEmpty else { return nil }
+        let legs = route.legs.map { leg in
+            Leg(connectionID: leg.connection.id,
+                meters: route.expectedFloorChange(for: leg) == nil ? (leg.connection.lengthMeters ?? unknownLength) : nil)
+        }
+        return HandsFreeRoute(startID: route.start.id, destinationID: route.destination.id, legs: legs, isMeasured: false)
+    }
+
+    /// Every route measured on site.
     static let all: [HandsFreeRoute] = [classroom203ToRestrooms3]
 
     /// Demo route, Classroom 203 → Restrooms 307 and 308.
