@@ -272,8 +272,21 @@ struct GuidanceView: View {
                                     floorChangeSensed: floorSensed)
         // While recording distances, the person taps at each landmark instead.
         if done, !isRecordingStep {
+            learnTurnDistance()
             guidance.confirmCurrentStep()
         }
+    }
+
+    /// A step that ends at a turn just ended because the person turned there (for example
+    /// toward the elevators): remember how far that was, so next time the step ends there
+    /// by distance alone, even walking straight past. Settings › Demo › Clear recorded
+    /// distances forgets it.
+    private func learnTurnDistance() {
+        guard guidance.isHandsFree, let meters = handsFree.learnedDistance,
+              case .travel(let legIndex) = step.kind else { return }
+        let key = HandsFreeRoute.recordingKey(route: guidance.route, connectionID: guidance.route.legs[legIndex].connection.id,
+                                              part: step.partIndex)
+        model.settings.recordedStepMeters[key] = meters
     }
 
     /// Settings › Demo › Record route distances is on, and this is a walking step.
