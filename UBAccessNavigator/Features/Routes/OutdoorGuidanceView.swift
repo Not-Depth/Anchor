@@ -220,7 +220,7 @@ struct OutdoorGuidanceView: View {
               let entranceID = session?.destination?.indoorLandmarkID,
               case .success(let route)? = model.planRoute(RouteRequest(startID: entranceID, destinationID: indoorID))
         else { return }
-        indoorGuidance = RouteGuidance(route: route)
+        indoorGuidance = model.makeGuidance(for: route)
     }
 
     private func end() {

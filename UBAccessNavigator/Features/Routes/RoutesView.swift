@@ -108,7 +108,7 @@ struct RoutesView: View {
             let request = RouteRequest(startID: startID, destinationID: destinationID)
             if case .success(let route)? = model.planRoute(request) {
                 // Straight into guidance.
-                guidance = RouteGuidance(route: route)
+                guidance = model.makeGuidance(for: route)
             } else {
                 // No route: the result screen explains why.
                 path.append(request)

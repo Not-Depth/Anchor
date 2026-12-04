@@ -85,10 +85,17 @@ struct SettingsView: View {
                     if settings.demoWalk {
                         Toggle("Include a wrong turn", isOn: $settings.demoWalkDetour)
                     }
+                    Toggle("Record route distances", isOn: $settings.recordRouteDistances)
+                    if !settings.recordedStepMeters.isEmpty {
+                        LabeledContent("Recorded steps", value: "\(settings.recordedStepMeters.count)")
+                        Button("Clear recorded distances", role: .destructive) {
+                            settings.recordedStepMeters = [:]
+                        }
+                    }
                 } header: {
                     Text("Demo")
                 } footer: {
-                    Text("For demos only. Outdoor guidance from My location follows a scripted walk that starts on the walkway west of Davis Hall, instead of using GPS. With a wrong turn, the walk strays about 12 m off the path once so you can hear Anchor recalculate. Turn this off for real use.")
+                    Text("For demos only. Simulated walk: outdoor guidance from My location follows a scripted walk that starts on the walkway west of Davis Hall, instead of using GPS; with a wrong turn, it strays about 12 m off the path once so you can hear Anchor recalculate. Record route distances: walk a route once with the camera on and tap the button at each landmark (for a turn, tap as you turn); the steps then move on by themselves at exactly those distances. Turn both off for real use.")
                 }
 
                 if let map = model.map {

@@ -54,7 +54,7 @@ struct RouteResultView: View {
 
             Section {
                 Button {
-                    guidance = RouteGuidance(route: route)
+                    guidance = model.makeGuidance(for: route)
                 } label: {
                     Text("Start guidance")
                         .frame(maxWidth: .infinity, minHeight: 44)

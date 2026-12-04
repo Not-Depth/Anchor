@@ -20,6 +20,8 @@ final class AppSettings {
         static let hasSeenFloorIntro = "settings.hasSeenFloorIntro"
         static let demoWalk = "settings.demoWalk"
         static let demoWalkDetour = "settings.demoWalkDetour"
+        static let recordRouteDistances = "settings.recordRouteDistances"
+        static let recordedStepMeters = "settings.recordedStepMeters"
     }
 
     /// Which voice speaks directions and alerts when VoiceOver is off.
@@ -102,6 +104,15 @@ final class AppSettings {
     var demoWalkDetour: Bool {
         didSet { defaults.set(demoWalkDetour, forKey: Key.demoWalkDetour) }
     }
+    /// Demo: during guidance, tap at each landmark to record how far each step really is.
+    var recordRouteDistances: Bool {
+        didSet { defaults.set(recordRouteDistances, forKey: Key.recordRouteDistances) }
+    }
+    /// Distances recorded that way, in meters, keyed by route and step
+    /// (`HandsFreeRoute.recordingKey`).
+    var recordedStepMeters: [String: Double] {
+        didSet { defaults.set(recordedStepMeters, forKey: Key.recordedStepMeters) }
+    }
 
     var anyNearbyAlertsEnabled: Bool { nearbyAudioAlerts || nearbyHapticAlerts }
 
@@ -133,5 +144,7 @@ final class AppSettings {
         hasSeenFloorIntro = defaults.bool(forKey: Key.hasSeenFloorIntro)
         demoWalk = defaults.bool(forKey: Key.demoWalk)
         demoWalkDetour = defaults.bool(forKey: Key.demoWalkDetour)
+        recordRouteDistances = defaults.bool(forKey: Key.recordRouteDistances)
+        recordedStepMeters = defaults.dictionary(forKey: Key.recordedStepMeters) as? [String: Double] ?? [:]
     }
 }
