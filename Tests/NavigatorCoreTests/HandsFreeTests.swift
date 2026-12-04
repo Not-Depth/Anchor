@@ -22,12 +22,41 @@ final class HandsFreeTests: XCTestCase {
         }
     }
 
-    func testOtherRoutesStillNeedConfirming() throws {
+    func testOtherRoutesMoveOnByThemselvesUsingMapLengths() throws {
         let route = try XCTUnwrap(RoutePlanner(map: try TestSupport.campusMap()).route(from: "north-entrance", to: "room-301").successValue)
         let guidance = RouteGuidance(route: route)
-        XCTAssertFalse(guidance.isHandsFree)
-        XCTAssertEqual(guidance.currentIndex, 0)
-        XCTAssertTrue(guidance.steps.allSatisfy { $0.handsFreeGoal == nil })
+        XCTAssertTrue(guidance.isHandsFree)
+        XCTAssertEqual(guidance.handsFree?.isMeasured, false)
+        XCTAssertEqual(guidance.currentIndex, 1, "starts walking right away")
+        for step in guidance.steps {
+            guard case .travel(let legIndex) = step.kind else { continue }
+            let leg = route.legs[legIndex]
+            if let floorChange = step.floorChange {
+                XCTAssertEqual(step.handsFreeGoal, .changeFloor(floorChange))
+            } else {
+                XCTAssertEqual(step.handsFreeGoal, .walk(meters: leg.connection.lengthMeters ?? HandsFreeRoute.unknownLength))
+            }
+            XCTAssertNil(step.directionCue, "no cues without a walk on site")
+        }
+    }
+
+    func testEveryRouteMovesOnByItself() throws {
+        let map = try TestSupport.campusMap()
+        let planner = RoutePlanner(map: map)
+        for start in map.startLandmarks.prefix(12) {
+            for destination in map.destinationLandmarks where destination.id != start.id {
+                guard let route = planner.route(from: start.id, to: destination.id).successValue else { continue }
+                let guidance = RouteGuidance(route: route)
+                XCTAssertTrue(guidance.steps.allSatisfy { step in
+                    if case .travel = step.kind { return step.handsFreeGoal != nil }
+                    return true
+                }, "\(start.id) → \(destination.id)")
+            }
+        }
+    }
+
+    func testTheDemoRouteUsesItsMeasuredProfile() throws {
+        XCTAssertEqual(RouteGuidance(route: try demoRoute()).handsFree?.isMeasured, true)
     }
 
     func testHandsFreeGuidanceStartsWalkingRightAway() throws {
