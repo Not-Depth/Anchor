@@ -227,16 +227,16 @@ final class HandsFreeTests: XCTestCase {
         XCTAssertFalse(r.done)
         XCTAssertTrue(turn(&tracker, at: p, from: 90, to: 0)); advance("out of the classroom")
 
-        // 40 seconds straight down the corridor and hallway (about 32 m at 0.8 m/s), with three steps.
+        // Straight down the corridor and hallway to the elevators (about 29 m), with three steps.
         var heading: Float = 0
         var walkedSoFar: Float = 0
         while guidance.current.handsFreeGoal.map({ if case .walk(_, nil) = $0 { true } else { false } }) == true {
-            r = walk(&tracker, from: p, degrees: heading, meters: 32 - walkedSoFar)
+            r = walk(&tracker, from: p, degrees: heading, meters: 29 - walkedSoFar)
             walkedSoFar += (r.at.flat - p.flat).length; p = r.at
             XCTAssertTrue(r.done)
             advance("straight step ends after \(Int(walkedSoFar)) m")
         }
-        r = walk(&tracker, from: p, degrees: heading, meters: 31.5 - walkedSoFar); p = r.at
+        r = walk(&tracker, from: p, degrees: heading, meters: 28.5 - walkedSoFar); p = r.at
         XCTAssertFalse(r.done, "the hallway step lasts to the elevators")
         XCTAssertTrue(turn(&tracker, at: p, from: 0, to: -90)); advance("turned left to the elevators")
         heading = -90
@@ -281,7 +281,7 @@ final class HandsFreeTests: XCTestCase {
         let elevator = try XCTUnwrap(RouteGuidance(route: route, recorded: [key: 0]).steps.first { $0.floorChange != nil })
         XCTAssertNotNil(elevator.handsFreeGoal)
         XCTAssertEqual(RouteGuidance(route: route, recorded: [key: 0]).steps.first { $0.directionCue == hallway.directionCue }?.handsFreeGoal,
-                       .walk(meters: 18, turn: .left))
+                       .walk(meters: 15, turn: .left))
     }
 
     func testTheElevatorsAreAnnouncedWhenYouReachThem() throws {

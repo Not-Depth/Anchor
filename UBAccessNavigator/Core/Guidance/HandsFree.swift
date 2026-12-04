@@ -137,7 +137,7 @@ struct HandsFreeRoute: Equatable {
                 cue: "Keep the railing on your right. You'll go through a pair of open doors."),
             Leg(connectionID: "c203-to-c202", meters: 6.8,
                 cue: "Keep going straight. The seating area will be on your right."),
-            Leg(connectionID: "c203-south-hall", meters: 18, turn: .left,
+            Leg(connectionID: "c203-south-hall", meters: 15, turn: .left,
                 cue: "Keep going straight down the hallway. I'll tell you when the elevators are on your left."),
             Leg(connectionID: "elevators-2-3", meters: nil,
                 cue: "The elevators are on your left now. The call button is on the wall between the two elevator doors. Inside, turn around: the floor buttons are to the right of the doors."),

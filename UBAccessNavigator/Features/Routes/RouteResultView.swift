@@ -30,12 +30,6 @@ struct RouteResultView: View {
 
     private func summary(_ route: Route) -> some View {
         List {
-            if let map = model.map {
-                Section {
-                    DemoDataBanner(map: map, compact: true)
-                }
-            }
-
             Section("Summary") {
                 LabeledContent("From", value: route.start.name)
                 LabeledContent("To", value: route.destination.name)
@@ -113,11 +107,6 @@ struct RouteResultView: View {
         switch failure {
         case .noSuitableRoute(let diagnosis):
             List {
-                if let map = model.map {
-                    Section {
-                        DemoDataBanner(map: map, compact: true)
-                    }
-                }
                 Section {
                     VStack(alignment: .leading, spacing: 8) {
                         Label("No route found", systemImage: "xmark.octagon")
