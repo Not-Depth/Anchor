@@ -141,17 +141,20 @@ struct HandsFreeRoute: Equatable {
                 cue: "Keep going straight down the hallway. I'll tell you when the elevators are on your left."),
             Leg(connectionID: "elevators-2-3", meters: nil,
                 cue: "The elevators are on your left now. The call button is on the wall between the two elevator doors. Inside, turn around: the floor buttons are to the right of the doors."),
-            Leg(connectionID: "c309-north-hall", meters: 11.6, parts: [
-                Part(meters: 2, turn: .left,
+            Leg(connectionID: "c309-north-hall", meters: 10.6, parts: [
+                // Second video (Dec 4): about 4 s from the elevator doors to the railing,
+                // then left; about 9.5 s along the hallway to the narrower one, then left.
+                Part(meters: 3, turn: .left,
                      cue: "Walk straight out of the elevator to the railing, then turn left. The railing will be on your right."),
-                Part(meters: 10, turn: .left,
+                Part(meters: 7.6, turn: .left,
                      instruction: "Keep walking along the hallway with the railing on your right.",
                      cue: "I'll tell you when to turn left."),
             ]),
-            Leg(connectionID: "restroom-passage-3", meters: 7.6, turn: .left,
-                cue: "Turn left now, into the side passage. The restrooms are at its end."),
+            // About 7 s down the narrower hallway until the water fountains are on the left.
+            Leg(connectionID: "restroom-passage-3", meters: 5.6, turn: .left,
+                cue: "Turn left now, into the narrower hallway. Keep walking until the water fountains are on your left."),
         ],
-        arrivalCue: "Your destination is on your left. The men's room is on the left, and the women's room is on the right."
+        arrivalCue: "Your destination is on your left. Men's is on the left, and women's is on the right."
     )
 }
 
